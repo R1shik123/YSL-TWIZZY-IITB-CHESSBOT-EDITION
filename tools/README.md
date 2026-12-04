@@ -10,6 +10,7 @@ Stockfish, importlib) that `bot.py` may not. They use the kit's own referee from
 | `match.py` | Is this version better than that one? Parallel games, Elo with a 95% interval | minutes to hours |
 | `depth_screen.py` | How deep does it search, and how much of its time does it use, at each round's limit? | ~1 min |
 | `blunder_check.py` | Which of our moves lost the game, according to Stockfish? | ~10 s per game |
+| `sprt.py` (+ `uci_bot.py`) | Same question, answered sooner: fastchess SPRT stops as soon as the result is clear; pentanomial stats | minutes to hours |
 
 ## The loop for every change
 
@@ -76,3 +77,21 @@ python tools/blunder_check.py round1.pgn --bot YSL --depth 14   # published aren
 
 Needs Stockfish (`sudo apt install stockfish` / `brew install stockfish`, or `--stockfish PATH`).
 Stockfish only plays normal Chess960 rules, so variant games are skipped.
+
+## sprt.py and uci_bot.py (fastchess)
+
+```bash
+python tools/sprt.py --b versions/v7.py                    # my_bot vs v7, 0.25 s/move, SPRT [0, 10], stops when clear
+python tools/sprt.py --b versions/v7.py --elo1 5           # smaller expected gain: finer test, more games
+python tools/sprt.py --b level2 --games 200 --no-sprt      # fixed-length match
+python tools/sprt.py --b versions/v7.py --st 1.0           # finals limit
+```
+
+`uci_bot.py` turns any bot file into a UCI engine the way the arena's worker runs it (fresh import per game,
+board rebuilt from the move list, `go movetime` -> `get_move(board, seconds)`, crashes sent as `bestmove 0000`),
+so [fastchess](https://github.com/Disservin/fastchess) can referee it: Chess960 starts from
+`tools/books/chess960.epd` (all 960), `st` + 50 ms margin like the arena's tolerance, draw at 100 moves (200 plies).
+Download the fastchess binary for your OS from its releases page (v1.8.3-alpha or later) into `tools/bin/`
+(git-ignored), or set `FASTCHESS`. It cannot play rule variants: use `match.py --variant` for those.
+SPRT reading: `H1 accepted` keeps the change, `H0 accepted` reverts it. For a big early feature, `--elo1 20`
+decides faster; later, finer changes want `--elo1 5`.

@@ -8,3 +8,6 @@ submission.zip
 
 # match logs and PGNs from tools/
 runs/
+
+# fastchess binary (download per OS, see tools/sprt.py)
+tools/bin/
