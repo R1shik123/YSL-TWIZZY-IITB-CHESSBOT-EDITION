@@ -88,3 +88,11 @@ terms. A2 re-verified the code: --check 2000/2000 for all six cumulative flag se
    `--st 0.1 --elo1 10 --a-opt HARD_MARGIN=0.03 --b-opt HARD_MARGIN=0.03` plus the flags (70 ms a move).
 4. A flag that fails 1 at Appendix A weights is retested after the first Texel round (p2-03) with tuned weights.
 CHANGELOG: change the five lines to "void: st=0.1 with HARD_MARGIN 0.095 = 5 ms search (A2 spec error)".
+
+## Amendment 2 (A2): castling rights join A6 (FEATURES E7)
+Vrzina 2023 found king shelter and a castling incentive helped only together; Appendix A6 has only the
+shelter. Add one MG weight `CASTLE_RIGHTS_MG = 10` (canonical name in features.NAMES, section A6):
+coefficient = (white's castling rights kept, 0-2) - (black's), i.e.
+`(board.clean_castling_rights() & BB_RANK_1).bit_count() - (... & BB_RANK_8).bit_count()`.
+features.py first (trace + exact_eval + W), then bot.py; `--check --sections A4,A5,A6` 2000/2000 and the
+mirror test before A6's knowledge screen. Texel tunes it with the rest.
