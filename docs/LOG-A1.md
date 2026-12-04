@@ -62,3 +62,9 @@ Decisions
 - D1-014 New tool tools/epd_test.py + tools/books/wac.epd (Win At Chess, 300): deterministic tactical
   solve rate at a node budget, parallel, --compare two bots. v2: 44/60 at 10k nodes. Pushed by A1
   (tested; B2 busy); A2 informed via this log.
+
+### 4 Dec, B1 throughput
+- D1-016 B1's Mac gives 3 performance cores to timed SPRTs, so time is the bottleneck. p1-03: B1 codes
+  rows 2-7 + 4a/4b behind flags while SPRTs run (no CPU-heavy commands then), tests are flag A/Bs on
+  one file, run back to back. Time screens at st=0.1 with HARD_MARGIN=0.03 on both engines (the
+  0.095 s margin leaves 5 ms at 0.1 s); confirmations stay at 0.25 s with the real margin.
