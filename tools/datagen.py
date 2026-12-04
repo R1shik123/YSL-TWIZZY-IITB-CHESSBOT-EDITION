@@ -15,7 +15,8 @@ our own engine's games (--engine my_bot) need nobody's OK.
 extract: keeps quiet positions only (side to move not in check, the move played from it is
 not a capture or promotion, and the move before it was not a capture), skips the first
 --skip-plies, samples at most --per-game per game, and writes CSV rows:
-    fen, result (white's view: 1, 0.5, 0), score (white's view, centipawns; empty if none)
+    fen, result (White's view: 1, 0.5, 0), score (White's view, centipawns; empty if none),
+    game (one-based index across inputs), ply (zero-based position index in the game)
 Train on result alone, on score alone (through a sigmoid), or a blend of both.
 Local tooling only: never submitted.
 """
@@ -99,7 +100,7 @@ def extract(args):
                         if s is not None and board.turn == chess.BLACK:
                             s = -s
                         if s is None or abs(s) <= args.max_score:
-                            candidates.append((board.fen(), result, s))
+                            candidates.append((board.fen(), result, s, games, ply))
                     prev_capture = board.is_capture(move)
                     board.push(move)
                 rows += rng.sample(candidates, min(args.per_game, len(candidates)))
@@ -107,11 +108,11 @@ def extract(args):
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["fen", "result", "score"])
-        for fen, r, s in rows:
-            w.writerow([fen, r, "" if s is None else s])
-    wins = sum(r == 1.0 for _, r, _ in rows)
-    draws = sum(r == 0.5 for _, r, _ in rows)
+        w.writerow(["fen", "result", "score", "game", "ply"])
+        for fen, r, s, game, ply in rows:
+            w.writerow([fen, r, "" if s is None else s, game, ply])
+    wins = sum(r == 1.0 for _, r, *_ in rows)
+    draws = sum(r == 0.5 for _, r, *_ in rows)
     print(f"{games} games -> {len(rows)} quiet positions ({wins} white wins, {draws} draws, "
           f"{len(rows) - wins - draws} black wins) -> {out}")
 
