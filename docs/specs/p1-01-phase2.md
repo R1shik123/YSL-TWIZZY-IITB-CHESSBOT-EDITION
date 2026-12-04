@@ -21,14 +21,14 @@ Do docs/specs/p1-02-terminal-order.md (bug fix) right after section B.
   runs alongside (target <= 0.27 s). Report both numbers.
 
 ## C. Phase 2, new order (one branch and one SPRT per bundle, as in PLAN.md)
-Node-limited screening is fair only for changes that do NOT change the cost per node (pruning,
-reductions, PVS). Changes that add work per node (SEE, ETC, eval terms) must be screened by time.
+Node-limited screening is fair only for changes that do NOT change the cost per node (PVS, LMR
+re-searches). Changes that add work per node (SEE, ETC, eval terms) must be screened by time.
 `--nodes 10000` is about the Round 1 budget at 58k nodes/s.
 
 | # | bundle | flags | screen | notes |
 |---|---|---|---|---|
-| 1 | 2b null move | USE_NMP, NMP_BASE = 2 | `--nodes 10000 --adjudicate --elo1 20` | biggest single gain; then A/B `--a-opt NMP_BASE=3 --b-opt NMP_BASE=2` at nodes 10000, keep the winner (Heinz 1999: R=2 below depth 7) |
-| 2 | 2d RFP + futility + LMP | USE_RFP, USE_FUT, USE_LMP | `--nodes 10000 --adjudicate --elo1 10` | |
+| 1 | 2b null move | USE_NMP, NMP_BASE = 2 | `--st 0.25 --elo1 20` (time: NMP adds evaluate() calls at interior nodes) | no NMP_BASE A/B: A1 measured R=2 and R=3 give near-identical trees at depth <= 6. A1 prototype: bench 609904 -> ~502000 nodes (-18%), WAC 60 @10k nodes 44 -> 45 |
+| 2 | 2d RFP + futility + LMP | USE_RFP, USE_FUT, USE_LMP | `--st 0.25 --elo1 20` (time: static eval at every interior node) | A1 prototype on top of NMP: bench ~76800 nodes (-85%), nodes/s about halves (judge by time-to-depth and SPRT, not nodes/s), WAC 45 -> 43 of 60 |
 | 3 | 2a PVS only | USE_PVS | `--nodes 10000 --adjudicate --elo1 5` | prerequisite of LMR re-searches |
 | 4 | 2c LMR + IIR | USE_LMR, USE_IIR | `--nodes 10000 --adjudicate --elo1 10` | conservative: quiets only |
 | 5 | confirm 1-4 | | `--b versions/v2.py --st 0.25 --elo1 20` (time, nothing else running) | |
@@ -37,7 +37,9 @@ reductions, PVS). Changes that add work per node (SEE, ETC, eval terms) must be 
 | 8 | 2f speed | none | bench node count identical, nodes/s up | profile, fix top 3 |
 | 9 | Phase 2 confirm | | `--b versions/v2.py --st 0.25 --elo1 20` -> v3 | |
 
-After each bundle report bench nodes and nodes/s and the depth_screen middlegame depths.
+After each bundle report bench nodes and nodes/s, the depth_screen middlegame depths, and
+`python tools/epd_test.py --nodes 10000 --compare runs/base.py` (WAC tactical solve counts; a drop
+of more than 5% of positions is a red flag to report before the SPRT).
 Targets: after row 4, middlegame median depth >= 4 at 0.25 s; after row 9, >= 5.
 Concurrency: node-limited runs use all cores (`--concurrency 8`). Time-based runs use at most
 (performance cores - 1): on Apple Silicon `sysctl -n hw.perflevel0.physicalcpu` gives the

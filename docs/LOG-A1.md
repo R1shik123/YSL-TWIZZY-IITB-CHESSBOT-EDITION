@@ -45,3 +45,20 @@ Decisions
   is aggressive at our depths. NMP lands with NMP_BASE = 2, then A/B NMP_BASE=3 vs 2 by option.
 - Known gap for Phase 4b: qsearch stands pat on a position whose game already ended by variant rules
   (atomic king explosion, king of the hill), so 4b must add the is_variant_end() check to qsearch too.
+
+### 4 Dec, A1 prototypes on v2 (bench depth 5; WAC first 60 positions at 10k nodes)
+| variant | bench nodes | nodes/s | bench time | WAC 60 |
+|---|---|---|---|---|
+| v2 + p1-02 fix | 609904 | 65.8k | 9.27 s | 44 |
+| + NMP (R = 2 + d/4) | 502242 | 73.0k | 6.88 s | 45 |
+| + NMP (R = 3 + d/4) | 502242 (depth 6: 1321739 vs 1324349 for R=2) | 74.1k | 6.78 s | 45 |
+| + NMP + RFP + futility + LMP | 76837 | 37.3k | 2.06 s | 43 |
+- D1-012 NMP R=2 vs R=3 is irrelevant at depth <= 6 (null searches reach qsearch either way):
+  dropped the planned NMP_BASE A/B; keep NMP_BASE = 2 (Heinz: safer tactically).
+- D1-013 The shallow-pruning bundle is the big one (-85% nodes, -70% time at fixed depth) but it adds
+  a static evaluate() at every interior node, so nodes/s halves. CORRECTION to D1-005: NMP and the
+  RFP/futility/LMP bundle change the cost per node, so they are screened by TIME (st=0.25, elo1 20);
+  node-limited screening stays for PVS and LMR only.
+- D1-014 New tool tools/epd_test.py + tools/books/wac.epd (Win At Chess, 300): deterministic tactical
+  solve rate at a node budget, parallel, --compare two bots. v2: 44/60 at 10k nodes. Pushed by A1
+  (tested; B2 busy); A2 informed via this log.
