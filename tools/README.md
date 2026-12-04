@@ -1,0 +1,78 @@
+# tools/ (never submitted)
+
+Everything here runs on your own machine. `make_submission.py` zips `my_bot/bot.py` and
+`my_bot/README.md` and nothing else, so these tools may use anything (multiprocessing,
+Stockfish, importlib) that `bot.py` may not. They use the kit's own referee from `core/`.
+
+| Tool | Question it answers | Typical run time |
+|---|---|---|
+| `check_bot.py` | Does the bot keep the contract? Edge cases, tactics, every rule variant, eval symmetry | ~30 s |
+| `match.py` | Is this version better than that one? Parallel games, Elo with a 95% interval | minutes to hours |
+| `depth_screen.py` | How deep does it search, and how much of its time does it use, at each round's limit? | ~1 min |
+| `blunder_check.py` | Which of our moves lost the game, according to Stockfish? | ~10 s per game |
+
+## The loop for every change
+
+```bash
+cp my_bot/bot.py versions/v7.py                       # 1. keep the version you're about to beat
+# ... edit my_bot/bot.py ...
+python tools/check_bot.py                              # 2. must end with 0 FAIL
+python tools/depth_screen.py --time 0.25               # 3. optional: did it get deeper / stay in time?
+python tools/match.py --b versions/v7.py --games 200 --seed 1 --pgn runs/v8-vs-v7.pgn   # 4. decide
+python tools/blunder_check.py runs/v8-vs-v7.pgn        # 5. on the losses: which moves cost the games?
+```
+
+Keep the change only if the match says so. The summary line reads like this:
+
+```
+my_bot: +88 =51 -61   score 56.8%   Elo +47  (95%: +4 .. +91)   LOS 99.1%
+```
+
+If the interval still includes 0, you don't know yet. Either accept that the change is too small to
+matter, or run another batch with a new `--seed` and pool the two logs with `--report`.
+
+## check_bot.py
+
+```bash
+python tools/check_bot.py                      # my_bot at 0.25 s
+python tools/check_bot.py --time 1.0           # finals limit
+python tools/check_bot.py --long               # + one full self-play game via the referee: think times, memory
+python tools/check_bot.py --long --variant NAME --time 1.0    # after the finals rule is announced
+```
+
+## match.py
+
+```bash
+python tools/match.py --b level2 --games 100                       # vs house level 2, Round 1 limit
+python tools/match.py --b versions/v7.py --games 400 --seed 1      # vs our previous version
+python tools/match.py --b stockfish1500 --games 60 --time 0.5      # needs Stockfish installed
+python tools/match.py --b level1 --variant atomic --time 1.0       # rule-variant practice
+python tools/match.py --report runs/a.jsonl runs/b.jsonl           # pool earlier runs
+```
+
+- Opponents: `random`, `greedy`, `level1`, `level2`, `stockfish-skill0`, `stockfish1320`,
+  `stockfish1500`, `stockfish2100`, `stockfish2800`, or any folder with a `bot.py` or a `.py` file.
+- `--workers` defaults to half your logical CPUs. Each game keeps one core busy; leave some
+  headroom or the laptop, not the bot, will start losing on time.
+- Every game is appended to `runs/*.jsonl` as it ends. Kill a run whenever you like and pool the
+  logs with `--report`; there is no option to drop games.
+
+## depth_screen.py
+
+```bash
+python tools/depth_screen.py                   # 0.25, 0.5 and 1.0 s
+python tools/depth_screen.py --bot versions/v7.py --time 0.25
+```
+
+Imports the bot afresh for every position (empty transposition table) so numbers are comparable
+between versions. Depth, nodes and score come from the bot's `LAST_INFO` dict.
+
+## blunder_check.py
+
+```bash
+python tools/blunder_check.py runs/v8-vs-v7.pgn                 # audits the player named my_bot
+python tools/blunder_check.py round1.pgn --bot YSL --depth 14   # published arena games: match our name
+```
+
+Needs Stockfish (`sudo apt install stockfish` / `brew install stockfish`, or `--stockfish PATH`).
+Stockfish only plays normal Chess960 rules, so variant games are skipped.

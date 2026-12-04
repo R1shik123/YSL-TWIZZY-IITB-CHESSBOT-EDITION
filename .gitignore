@@ -5,3 +5,6 @@ venv/
 submission.zip
 *.pgn
 .DS_Store
+
+# match logs and PGNs from tools/
+runs/
