@@ -121,7 +121,7 @@ def main():
            "-concurrency", str(args.concurrency),
            "-maxmoves", "100",
            "-recover",
-           "-autosaveinterval", "0",            # no config.json autosave in the repo root
+           "-config", f"outname={stem}.state.json",   # fastchess state file goes to runs/, not the repo root
            "-ratinginterval", "10",
            "-pgnout", f"file={stem}.pgn", "nodes=true",
            "-log", f"file={stem}.log", "level=warn"]
