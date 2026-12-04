@@ -2,6 +2,14 @@
 
 Newest entry first. Decisions are numbered D-nnn and stay valid until a later entry replaces them.
 
+## 4 Dec 2026 (Fri), later
+
+Checked origin: no B2 commits or p2 branch yet (B2 told to push only after acceptance). v2 is on main
+(`58d03af`, SPRT vs v1 H1 +990, 150 games; then p1-01/p1-02 at `161049c`). Banners present.
+v2 review (EVALUATION, CONSTANTS: EVAL): A1-A3 match Appendix A, except the taper rounds toward zero
+instead of flooring, so mirrored positions are exactly opposite. Kept: better than the spec.
+- D-007 All eval divisions round toward zero (taper, A8 fade). p2-01 exact_eval amended to match.
+
 ## 4 Dec 2026 (Fri)
 
 State read: main `a784e09`, bot.py = v0 skeleton (material only), B1 on Phase 1, no v2 yet, no p2 work.
@@ -27,6 +35,7 @@ Decisions
 
 Eval speed history (us/call, cold / warm)
 - v0 skeleton: pending (p2-01 report)
+- v2 (`58d03af`): 4.65 us/call (B1's bench, LOG-A1); eval_bench cold/warm pending
 
 Open questions
 - Organisers: may we fit our weights to Stockfish-labelled or public position sets? (user asked)

@@ -37,8 +37,10 @@ remote URL, a file, `.git/config`, shell history (`set +o history` around it) or
   `drop = True` when the A8 cannot-win rule fires (scale 0: Grant 3.8 removes such positions).
   `sections` = set of {"A4", "A5", "A6", "A7", "A8"}; A1-A3 + tempo always on.
 - `exact_eval(board, W, sections) -> int`: recomputes the bot's integer evaluation from W and the trace
-  with the bot's exact arithmetic and order (A1 taper with `//`, A8 on the white-view score, side flip,
-  then + TEMPO). Side to move's view.
+  with the bot's exact arithmetic and order (A1 taper, A8 on the white-view score, side flip,
+  then + TEMPO). Side to move's view. Divisions round TOWARD ZERO, as v2's evaluate does
+  (`s // d if s >= 0 else -(-s // d)`), so mirrored positions score exactly opposite; the same rule
+  applies to the A8 fifty-move fade when B2 implements it (amended 4 Dec after the v2 review).
 - `sample_positions(n, seed) -> list[Board]`: deterministic chess960 playouts from
   `tools/books/chess960.epd`: at each ply a capture with probability 0.5 if one exists, else a random
   legal move; stop at a random ply in [6, 120]; skip positions with no legal moves. Same list every run.
