@@ -1,0 +1,5 @@
+[
+  {"name": "mac", "kind": "local", "timed": 3, "nodes": 8},
+  {"name": "cs1", "kind": "codespace", "codespace": "<codespace name from cs.py create>", "timed": 1, "nodes": 4},
+  {"name": "vm1", "kind": "ssh", "host": "user@203.0.113.7", "dir": "~/YSL-TWIZZY-IITB-CHESSBOT-EDITION", "timed": 7, "nodes": 16}
+]

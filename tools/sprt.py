@@ -122,6 +122,8 @@ def main():
     ap.add_argument("--nodes", type=int, help="node-limited games (bot needs NODE_LIMIT) instead of --st")
     ap.add_argument("--book", help="EPD openings (default: chess960_r6.epd with --nodes, else chess960.epd)")
     ap.add_argument("--adjudicate", action="store_true", help="resign/draw adjudication (screening only)")
+    ap.add_argument("--start", type=int, help="play the book in order from line START (1-based) instead of "
+                    "randomly: tools/farm/farm.py gives each batch its own disjoint slice")
     args = ap.parse_args()
 
     fc = find_fastchess(args.fastchess)
@@ -140,7 +142,7 @@ def main():
            *engine_args(args.b, b, args.st, args.nodes, args.b_opt),
            "-each", "proto=uci", f"timemargin={args.margin_ms}",
            "-variant", "fischerandom",
-           "-openings", f"file={args.book or (NODE_BOOK if args.nodes else BOOK)}", "format=epd", "order=random", "-srand", str(seed),
+           "-openings", f"file={args.book or (NODE_BOOK if args.nodes else BOOK)}", "format=epd", *(["order=sequential", f"start={args.start}"] if args.start else ["order=random"]), "-srand", str(seed),
            "-rounds", str(max(1, args.games // 2)), "-repeat",
            "-concurrency", str(args.concurrency),
            "-maxmoves", "100",

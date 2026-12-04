@@ -1,0 +1,2 @@
+# Local test-farm tooling only (never submitted): LLRcalc.py imports scipy at module level.
+scipy

@@ -15,3 +15,6 @@ config.json
 
 # training data from tools/datagen.py (CSV is not covered by *.pgn)
 data/
+
+# test farm: the real workers list (codespace names, hosts)
+tools/farm/workers.json
