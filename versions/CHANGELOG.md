@@ -8,3 +8,4 @@ p2-02 3b: rejected A5 mobility and king attack (SPRT st=0.1 [0, 10]: H0, Elo -98
 p2-02 3c: rejected A6 king shelter (SPRT st=0.1 [0, 10]: H0, Elo -54.78 +/- 22.67, 454 games).
 p2-02 3d: rejected A7 bishop pair, rook files and development (SPRT st=0.1 [0, 10]: H0, Elo -41.97 +/- 20.47, 574 games).
 p2-02 3e: rejected A8 endgame rules (SPRT st=0.1 [0, 10]: H0, Elo -15.17 +/- 14.52, 1558 games).
+rejected row 1 2b null move (USE_NMP=False, code kept behind the flag): SPRT st=0.25 vs main H0, Elo -28 +/- 28, 434 games (+156 =87 -191); both engines had 11-12 time losses
