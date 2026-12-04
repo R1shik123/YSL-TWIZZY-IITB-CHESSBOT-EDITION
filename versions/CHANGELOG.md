@@ -6,3 +6,4 @@ p1-02: mate on the move that reaches the 50-move/200-ply limit + cheap insuffici
 p2-02 3a: rejected A4 pawn structure (SPRT st=0.1 [0, 10]: H0, Elo -20.55 +/- 13.90, 948 games).
 p2-02 3b: rejected A5 mobility and king attack (SPRT st=0.1 [0, 10]: H0, Elo -98.12 +/- 34.87, 338 games).
 p2-02 3c: rejected A6 king shelter (SPRT st=0.1 [0, 10]: H0, Elo -54.78 +/- 22.67, 454 games).
+p2-02 3d: rejected A7 bishop pair, rook files and development (SPRT st=0.1 [0, 10]: H0, Elo -41.97 +/- 20.47, 574 games).
