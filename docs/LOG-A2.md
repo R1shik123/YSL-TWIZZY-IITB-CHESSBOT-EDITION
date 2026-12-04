@@ -2,6 +2,32 @@
 
 Newest entry first. Decisions are numbered D-nnn and stay valid until a later entry replaces them.
 
+## 4 Dec 2026 (Fri), night: p2-02 review, void SPRTs, p2-03 and p2-04 written
+
+B2 delivered p2-02 Part 0 (7705fa4) and Part 2 (9bcd975), then five H0s (3a-3e) at st=0.1 within an hour.
+A2 re-ran `tune.py --check my_bot --sections` for all six cumulative sets: 2000/2000 each (the code matches
+features.py exactly). Eval cost in A2's sandbox (us/call, 2000 sample positions): flags off 3.01 (the refactor
+is faster than v2's 3.97), +A4 3.17, +A5 9.46, +A6 10.35, +A7 11.76, +A8 12.96; alone: A5 9.0, A6 3.9, A7 4.2,
+A8 3.8. A5 costs 6 us where A2's prototype needed ~4 (module-attribute lookups and branches in the loop).
+
+- D-012 The five H0s are VOID: st=0.1 with HARD_MARGIN 0.095 gives each move min(70, 5) = 5 ms of search.
+  A2's p2-02 omitted the `HARD_MARGIN=0.03` override that A1's p1-03 already prescribes. Own error.
+- D-013 Eval protocol (p2-02 amendment): node-limited knowledge screen per flag (cost excluded), speed pass,
+  then a cumulative time test at st=0.1 + HARD_MARGIN=0.03 (70 ms), phase confirm at st=0.25.
+  A flag failing at Appendix A weights is retried after Texel round 1.
+- D-014 T1 (p2-03): relabel D1 positions with main's best search at 8000 nodes (fresh search state per row),
+  three candidates (all sections lam 0.5; all sections lam 1.0; screened sections lam 0.5), an overfitting gate
+  before any games, then node SPRT (weight changes keep cost per node, so a node SPRT decides).
+- D-015 F1 (p2-04): fit_values.py gen/fit (ianfab's method: material difference + side to move, positions
+  after material changes dropped, bootstrap by game); test on D1 must give ~1:3:3:5:9. Variant presets for
+  crazyhouse/atomic from ianfab's fits; pockets, KotH, 3check terms behind a per-board-type switch.
+
+Cross-lane, for A1 / B1
+- BUILD_SPEC 4b's evaluate parts (king None, pockets) move to B2 (EVALUATION), spec p2-04. 4b's search parts
+  (variant end, disabling null move/pruning) stay with B1.
+- Same pitfall for any st=0.1 screen: without `--a-opt HARD_MARGIN=0.03 --b-opt HARD_MARGIN=0.03` the bot
+  searches 5 ms a move (p1-03 already says so; repeated here because B2 hit it).
+
 ## 4 Dec 2026 (Fri), evening: review of B2's p2-01, data pipeline audit
 
 B2 pushed p2-01 directly to main (73774d2 P2-0, bcda9bf + 9dbdc92 P2-1; author shows as "Codex").
@@ -70,6 +96,7 @@ Decisions
 
 Eval speed history (us/call, cold / warm)
 - v1 skeleton: 1.10 / 1.03 (A2 sandbox)
+- p2-02 9bcd975 (A2 sandbox, min of 4 passes): flags off 3.01; cumulative A4 3.17, A5 9.46, A6 10.35, A7 11.76, A8 12.96
 - v2 (`58d03af`): 4.65 us/call (B1's bench, LOG-A1); eval_bench 3.97 / 3.75 (A2 sandbox); B2 laptop pending
 
 Open questions

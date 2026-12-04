@@ -71,3 +71,20 @@ evaluate's signature or symmetry. Turn a flag on in main without its SPRT.
 
 ## Report (max 10 lines)
 commits, parity lines, bench identical (yes/no), eval_bench table, hash hit rate, each SPRT line, D1 progress.
+
+## Amendment (A2, 4 Dec evening): the five H0s are void; corrected test protocol
+The 3a-3e SPRTs ran at `--st 0.1` with the default `HARD_MARGIN = 0.095`, so every move searched
+min(0.7 x 0.1, 0.1 - 0.095) = 5 ms (A2's spec omitted the margin override that p1-03 gives). At 5 ms the
+search is depth 1-2 and any extra cost per node decides the game, so these results say nothing about the
+terms. A2 re-verified the code: --check 2000/2000 for all six cumulative flag sets. Protocol from now on:
+1. Knowledge screen, per flag, independent (each vs all flags off), node-limited so cost does not count:
+   `python tools/sprt.py --b my_bot --a-opt USE_EVAL_A4=1 --b-opt USE_EVAL_A4=0 --nodes 3000 --adjudicate --elo1 10`
+   (all hyperthreads; the 11,520-position book is automatic with --nodes; D1 may keep running, nodes ignore load).
+2. Speed pass before any time test (pure speed: --check stays 2000/2000):
+   A5: bind the attack tables and masks to module globals at import (`_NA = chess.BB_KNIGHT_ATTACKS`, ...),
+   one lsb loop per piece type (no `pt` branches inside the loop, no scan_forward generator).
+   A8: return at once when both sides have pawns and halfmove_clock <= 20 (no rule can fire).
+3. Time decision, cumulative, only for flags that passed 1, D1 stopped, nothing else running:
+   `--st 0.1 --elo1 10 --a-opt HARD_MARGIN=0.03 --b-opt HARD_MARGIN=0.03` plus the flags (70 ms a move).
+4. A flag that fails 1 at Appendix A weights is retested after the first Texel round (p2-03) with tuned weights.
+CHANGELOG: change the five lines to "void: st=0.1 with HARD_MARGIN 0.095 = 5 ms search (A2 spec error)".
