@@ -83,7 +83,7 @@ DELTA_MARGIN = 200   # quiescence: skip a capture that can't lift the score to a
 ASP_WINDOW = 40
 IIR_DEPTH = 4
 
-# Phase 2 feature flags: each bundle sets its flag to True when it lands (and can be A/B'd).
+# Phase 2 feature flags: each bundle sets its flag to True when its SPRT accepts it (A/B via UCI).
 USE_PVS = False
 USE_ASP = False
 USE_NMP = True
@@ -93,6 +93,11 @@ USE_RFP = False
 USE_FUT = False
 USE_SEE = False
 USE_IIR = False
+
+# Root draw guard (BUILD_SPEC 4a): when winning by at least GUARD_SCORE, don't play a move that
+# draws at once if another root move scored within GUARD_LOSS of the best.
+GUARD_SCORE = 800
+GUARD_LOSS = 250
 
 
 # ===== CONSTANTS: EVAL =====
@@ -428,6 +433,7 @@ KILLERS = [[0, 0] for _ in range(MAX_PLY)]                       # two quiet cut
 HISTORY = [[[0] * 64 for _ in range(64)] for _ in (0, 1)]        # [turn][from][to] quiet-move scores
 REP = set()                  # keys of earlier game positions that can still repeat
 PATH = []                    # keys of the positions on the current search path (root first)
+ROOT_SCORES = {}             # root move -> score in the last finished iteration (draw guard)
 STATIC = [0] * (MAX_PLY + 1)  # static eval of each node on the path ("improving" compares ply - 2)
 LMR = []                     # late-move reduction table, built by on_options_changed()
 
@@ -518,6 +524,38 @@ def _hist_add(table, m, bonus):
     row[m.to_square] = h + bonus - h * abs(bonus) // 16384
 
 
+def see(board, m):
+    """Static exchange evaluation: the material result of the capture sequence on m's target
+    square, each side recapturing with its least valuable attacker and free to stop when
+    continuing would lose. Sliders hidden behind a capturing piece join in (x-rays), because
+    the attackers are recomputed with that piece removed from the occupancy."""
+    to = m.to_square
+    occ = board.occupied ^ chess.BB_SQUARES[m.from_square]
+    if board.is_en_passant(m):
+        victim = SEE_VAL[chess.PAWN]
+        occ ^= chess.BB_SQUARES[to - 8 if board.turn else to + 8]
+    else:
+        victim = SEE_VAL[board.piece_type_at(to) or 0]
+    gain = [victim + (SEE_VAL[m.promotion] - SEE_VAL[chess.PAWN] if m.promotion else 0)]
+    on_square = SEE_VAL[m.promotion or board.piece_type_at(m.from_square)]
+    side = not board.turn
+    while True:
+        att = board.attackers_mask(side, to, occ) & occ
+        if not att:
+            break
+        for pt in range(1, 7):                      # least valuable attacker first
+            bb = att & board.pieces_mask(pt, side)
+            if bb:
+                break
+        gain.append(on_square - gain[-1])           # what the recapturing side would gain
+        on_square = SEE_VAL[pt]
+        occ ^= bb & -bb
+        side = not side
+    for i in range(len(gain) - 1, 0, -1):           # back up: each side may decline to recapture
+        gain[i - 1] = -max(-gain[i - 1], gain[i])
+    return gain[0]
+
+
 def order_moves(board, moves, ply):
     """Most promising first: captures by MVV-LVA (most valuable victim, least valuable
     attacker), queen promotions, the two killer moves of this ply, then quiets by history."""
@@ -530,7 +568,13 @@ def order_moves(board, moves, ply):
         if is_capture(m):
             victim = piece_type_at(m.to_square) or chess.PAWN       # empty target: en passant
             attacker = m.drop or piece_type_at(m.from_square)
-            s = 2_000_000 + 10 * SEE_VAL[victim] - SEE_VAL[attacker]
+            s = 10 * SEE_VAL[victim] - SEE_VAL[attacker]
+            # Captures that lose material (by SEE) go after all quiet moves.
+            if (USE_SEE and STANDARD and SEE_VAL[attacker] > SEE_VAL[victim]
+                    and see(board, m) < 0):
+                s -= 1_000_000
+            else:
+                s += 2_000_000
         elif m.promotion == chess.QUEEN:
             s = 1_900_000
         else:
@@ -550,6 +594,8 @@ def qsearch(board, alpha, beta, ply):
         raise OutOfTime
     if _insufficient(board):
         return draw_score(ply)
+    if not STANDARD and board.is_variant_end():   # e.g. atomic king exploded, king on the hill
+        return terminal_score(board, ply)
     if ply >= MAX_PLY - 1:
         return evaluate(board)
 
@@ -593,17 +639,19 @@ def qsearch(board, alpha, beta, ply):
 
     scored = []
     for m in moves:
-        if board.is_capture(m):
-            victim = SEE_VAL[piece_type_at(m.to_square) or chess.PAWN]
-        else:
-            victim = 0
-        s = 10 * victim - SEE_VAL[piece_type_at(m.from_square)] + (9000 if m.promotion else 0)
-        scored.append((s, victim, m))
+        capture = board.is_capture(m)
+        victim = SEE_VAL[piece_type_at(m.to_square) or chess.PAWN] if capture else 0
+        attacker = SEE_VAL[piece_type_at(m.from_square)]
+        s = 10 * victim - attacker + (9000 if m.promotion else 0)
+        scored.append((s, victim, attacker, capture, m))
     scored.sort(key=itemgetter(0), reverse=True)
 
-    for _, victim, m in scored:
+    for _, victim, attacker, capture, m in scored:
         # Delta pruning: even winning this piece (plus a margin) can't reach alpha.
         if not m.promotion and stand + victim + DELTA_MARGIN < alpha:
+            continue
+        # SEE pruning: a capture that loses material in the exchange is not worth searching.
+        if USE_SEE and STANDARD and capture and attacker > victim and see(board, m) < 0:
             continue
         board.push(m)
         try:
@@ -641,6 +689,8 @@ def negamax(board, depth, alpha, beta, ply, pv):
         return draw_score(ply)
     if _insufficient(board):
         return draw_score(ply)
+    if not STANDARD and board.is_variant_end():   # generic rules mode (BUILD_SPEC 4b)
+        return terminal_score(board, ply)
 
     # Mate distance pruning: no line from here can beat a mate already found closer to the root.
     if ply - MATE > alpha:
@@ -668,10 +718,23 @@ def negamax(board, depth, alpha, beta, ply, pv):
             if flag == EXACT or (flag == LOWER and s >= beta) or (flag == UPPER and s <= alpha):
                 return s
 
+    # Internal iterative reduction: with no TT move to try first, this node will be searched
+    # with poor ordering; a shallower search is cheaper and leaves a TT move for next time.
+    if USE_IIR and not pv and not tt_move and depth >= IIR_DEPTH:
+        depth -= 1
+
     static = -INF if in_check else evaluate(board)
     STATIC[ply] = static
+    # "Improving": our static eval is better than two plies ago, so prune and reduce less.
+    improving = not in_check and ply >= 2 and static > STATIC[ply - 2]
+    prune_ok = not pv and not in_check and STANDARD
 
-    if not pv and not in_check and STANDARD and abs(beta) < MATE_BOUND:
+    if prune_ok and abs(beta) < MATE_BOUND:
+        # Reverse futility pruning: near the leaves, if the static eval beats beta by a margin
+        # that grows with depth, assume the opponent can't recover and cut.
+        if (USE_RFP and depth <= RFP_DEPTH
+                and static - (RFP_MARGIN * depth - (RFP_IMPROVING if improving else 0)) >= beta):
+            return static
         # Null-move pruning: let the opponent move twice. If a reduced search still fails high,
         # our real move would too, so cut. Skipped right after a null move and with pawns only
         # (zugzwang, where passing would be an advantage, is common there).
@@ -711,9 +774,48 @@ def negamax(board, depth, alpha, beta, ply, pv):
         while True:
             for m in batch:
                 quiet = not m.promotion and not is_capture(m)
+                # Late move pruning: near the leaves, after enough quiet moves have failed to
+                # raise alpha, the remaining (worse-ordered) quiet moves are skipped.
+                if (USE_LMP and prune_ok and quiet and best > -MATE_BOUND and depth <= LMP_DEPTH
+                        and len(quiets) >= (LMP_BASE + depth * depth if improving
+                                            else (LMP_BASE + depth * depth) // 2)):
+                    continue
                 board.push(m)
                 try:
-                    s = -negamax(board, depth - 1, -beta, -alpha, ply + 1, pv and searched == 0)
+                    gives_check = None
+                    # Futility pruning: a quiet move that doesn't give check can't lift a static
+                    # eval this far below alpha within the remaining depth.
+                    if (USE_FUT and prune_ok and quiet and depth <= FUT_DEPTH and best > -MATE_BOUND
+                            and static + FUT_MARGIN * depth <= alpha):
+                        gives_check = board.is_check()
+                        if not gives_check:
+                            continue            # the finally clause pops the move
+                    # Late move reductions: quiet moves late in the ordering are searched less
+                    # deeply first; a fail high is re-searched at full depth.
+                    r = 0
+                    if USE_LMR and quiet and depth >= LMR_MIN_DEPTH and searched >= (3 if pv else 1):
+                        if gives_check is None:
+                            gives_check = board.is_check()
+                        e = enc(m)
+                        r = (LMR[min(depth, 63)][min(searched, 63)] + (0 if pv else 1)
+                             - (e == killers[0] or e == killers[1]) - gives_check - improving)
+                        r = max(0, min(r, depth - 2))
+                    if searched == 0:
+                        s = -negamax(board, depth - 1, -beta, -alpha, ply + 1, pv)
+                    elif USE_PVS:
+                        # Principal variation search: after the first move, only prove that a
+                        # move is no better than alpha (null window); re-search if it is.
+                        s = -negamax(board, depth - 1 - r, -alpha - 1, -alpha, ply + 1, False)
+                        if s > alpha and r > 0:
+                            s = -negamax(board, depth - 1, -alpha - 1, -alpha, ply + 1, False)
+                        if pv and alpha < s < beta:
+                            s = -negamax(board, depth - 1, -beta, -alpha, ply + 1, True)
+                    elif r > 0:
+                        s = -negamax(board, depth - 1 - r, -alpha - 1, -alpha, ply + 1, False)
+                        if s > alpha:
+                            s = -negamax(board, depth - 1, -beta, -alpha, ply + 1, False)
+                    else:
+                        s = -negamax(board, depth - 1, -beta, -alpha, ply + 1, False)
                 finally:
                     board.pop()
                 searched += 1
@@ -757,7 +859,7 @@ def negamax(board, depth, alpha, beta, ply, pv):
     return best
 
 
-def _root(board, root_moves, depth, alpha, beta, result):
+def _root(board, root_moves, depth, alpha, beta, result, scores):
     """One iteration over the root moves. A root move whose search finished at this depth
     with a score above every other finished move is adopted at once, so even an iteration
     cut short by the clock can improve the answer. An interrupted move is never adopted."""
@@ -766,9 +868,17 @@ def _root(board, root_moves, depth, alpha, beta, result):
     for m in root_moves:
         board.push(m)
         try:
-            s = -negamax(board, depth - 1, -beta, -alpha, 1, best_move is None)
+            if best_move is None:
+                s = -negamax(board, depth - 1, -beta, -alpha, 1, True)
+            elif USE_PVS:
+                s = -negamax(board, depth - 1, -alpha - 1, -alpha, 1, False)
+                if alpha < s < beta:
+                    s = -negamax(board, depth - 1, -beta, -alpha, 1, True)
+            else:
+                s = -negamax(board, depth - 1, -beta, -alpha, 1, False)
         finally:
             board.pop()
+        scores[m] = s
         if s > best:
             best, best_move = s, m
         if s > alpha:
@@ -806,8 +916,32 @@ def _iterate(board, root_moves, result, max_depth):
         if m in root_moves:
             root_moves.remove(m)
             root_moves.insert(0, m)
+    ROOT_SCORES.clear()
+    prev = None
     for depth in range(1, max_depth + 1):
-        score, move = _root(board, root_moves, depth, -INF, INF, result)
+        scores = {}
+        alpha, beta = -INF, INF
+        delta = ASP_WINDOW
+        # Aspiration windows: expect this iteration's score near the last one and search a
+        # narrow window around it (more cutoffs); widen x4 on a miss, full window after 3.
+        if USE_ASP and depth >= 4 and prev is not None and abs(prev) < MATE_BOUND:
+            alpha, beta = prev - delta, prev + delta
+        fails = 0
+        while True:
+            score, move = _root(board, root_moves, depth, alpha, beta, result, scores)
+            if alpha < score < beta:
+                break
+            fails += 1
+            delta *= 4
+            if score <= alpha:
+                alpha = -INF if fails >= 3 else max(-INF, prev - delta)
+            else:
+                beta = INF if fails >= 3 else min(INF, prev + delta)
+                root_moves.remove(move)    # the move that failed high goes first in the re-search
+                root_moves.insert(0, move)
+        prev = score
+        ROOT_SCORES.clear()
+        ROOT_SCORES.update(scores)
         result["move"], result["score"], result["depth"], result["nodes"] = move, score, depth, NODES
         root_moves.remove(move)        # the best move is searched first next time
         root_moves.insert(0, move)
@@ -858,6 +992,28 @@ def bench_search(board, depth):
 
 # ===== ENTRY POINT =====
 
+def _draws_at_once(board, m):
+    """Does playing m end the game in a draw right away (stalemate, dead position,
+    threefold repetition, 50-move rule)?"""
+    b = board.copy()
+    b.push(m)
+    return (b.is_stalemate() or b.is_insufficient_material() or b.is_repetition(3)
+            or b.halfmove_clock >= 100)
+
+
+def _draw_guard(board, move, score):
+    """Root draw guard (BUILD_SPEC 4a): when clearly winning, never throw it away with a move
+    that draws at once; take the best other move from the last finished iteration that
+    scored within GUARD_LOSS of the best and doesn't draw. (Non-best root scores are fail-soft
+    bounds, good enough to rank the alternatives.)"""
+    if not _draws_at_once(board, move):
+        return move
+    for m, s in sorted(ROOT_SCORES.items(), key=itemgetter(1), reverse=True):
+        if m != move and s >= score - GUARD_LOSS and not _draws_at_once(board, m):
+            return m
+    return move
+
+
 def get_move(board: chess.Board, time_limit: float) -> chess.Move:
     start = time.perf_counter()
     hard_deadline = start + min(HARD_STOP * time_limit, time_limit - HARD_MARGIN)
@@ -889,6 +1045,8 @@ def get_move(board: chess.Board, time_limit: float) -> chess.Move:
             board.pop()
 
     move = result.get("move")
+    if move in root_moves and len(root_moves) > 1 and result.get("score", 0) >= GUARD_SCORE:
+        move = _draw_guard(board, move, result["score"])
     if move not in root_moves:          # null move, stale table move, hash collision...
         move = root_moves[0]
         LAST_INFO["fallback"] = True
