@@ -21,7 +21,7 @@ fetch_binary() {   # fetch_binary URL NAME-PATTERN DEST: download a release arch
     https://github.com/Disservin/fastchess/releases/download/v1.8.3-alpha/fastchess-linux-x86-64.tar \
     'fastchess' tools/bin/fastchess
 [ -x tools/bin/stockfish ] || fetch_binary \
-    https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-ubuntu-x86-64-avx2.tar \
+    https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-linux-x86-64-universal.tar.gz \
     'stockfish*' tools/bin/stockfish
 
 python --version
