@@ -42,6 +42,8 @@ gc.disable()
 # Fractions of time_limit, measured from the moment get_move() is called.
 HARD_STOP = 0.70   # the search gives up here, whatever it is doing
 SOFT_STOP = 0.45   # unused since Phase 1 (time can't be banked, so we search up to HARD_STOP); name kept
+HARD_MARGIN = 0.095  # seconds: the search also stops this long before time_limit (the referee's
+                     # process overhead is a fixed cost, so short limits need more than the 30% of HARD_STOP)
 
 MATE = 100_000     # mate in `ply` plies scores MATE - ply
 DRAW = 0           # neutral draw score (the search uses draw_score(ply), which adds contempt)
@@ -600,7 +602,7 @@ def bench_search(board, depth):
 
 def get_move(board: chess.Board, time_limit: float) -> chess.Move:
     start = time.perf_counter()
-    hard_deadline = start + HARD_STOP * time_limit
+    hard_deadline = start + min(HARD_STOP * time_limit, time_limit - HARD_MARGIN)
     soft_deadline = start + SOFT_STOP * time_limit
 
     root_moves = list(board.legal_moves)
