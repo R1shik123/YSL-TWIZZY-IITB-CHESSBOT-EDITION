@@ -49,6 +49,24 @@ def random_line(rng, start, plies, tries=20):
     return None
 
 
+def build(plies, per_start, seed, base=BASE):
+    """Distinct balanced positions: per_start per 960 start, shuffled. Deterministic for a seed."""
+    rng = random.Random(seed)
+    seen, out = set(), []
+    for start in starts(base):
+        made = 0
+        for _ in range(per_start * 3):          # a few spare attempts for duplicates
+            epd = random_line(rng, start, plies)
+            if epd and epd not in seen:
+                seen.add(epd)
+                out.append(epd)
+                made += 1
+                if made == per_start:
+                    break
+    rng.shuffle(out)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--plies", type=int, default=6, help="random plies after the start position")
@@ -58,19 +76,7 @@ def main():
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
-    rng = random.Random(args.seed)
-    seen, out = set(), []
-    for start in starts(args.base):
-        made = 0
-        for _ in range(args.per_start * 3):          # a few spare attempts for duplicates
-            epd = random_line(rng, start, args.plies)
-            if epd and epd not in seen:
-                seen.add(epd)
-                out.append(epd)
-                made += 1
-                if made == args.per_start:
-                    break
-    rng.shuffle(out)
+    out = build(args.plies, args.per_start, args.seed, args.base)
     path = Path(args.out)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(out) + "\n")

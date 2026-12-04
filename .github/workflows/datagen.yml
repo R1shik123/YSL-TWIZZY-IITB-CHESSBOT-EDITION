@@ -2,8 +2,8 @@
 # Runs only when started by hand: Actions tab -> datagen -> Run workflow, or
 #   gh workflow run datagen.yml -f shards=10 -f games=400 -f nodes=3000 -f seed=1000
 # Fetch the PGNs: gh run download <run id> -D data/actions/   (one artifact per shard)
-# Each shard is a 2-vCPU runner playing `games` games with tools/datagen.py (one game per opening of the
-# randomised book, so shards with different seeds give different games). Node limits make results
+# Each shard is a 2-vCPU runner playing `games` games (<= 19,200) with tools/datagen.py from its own
+# randomised book (make_book.py, seed + shard), so no game repeats inside or across shards. Node limits make results
 # independent of runner speed. Budget: ~400 games at 3000 nodes take ~20 runner-minutes (A2 estimate).
 name: datagen
 on:
@@ -49,8 +49,12 @@ jobs:
           curl -sSL --fail --retry 3 -o /tmp/fc.tar https://github.com/Disservin/fastchess/releases/download/v1.8.3-alpha/fastchess-linux-x86-64.tar
           tar -xf /tmp/fc.tar -C /tmp
           install -Dm755 /tmp/fastchess-linux-x86-64/fastchess tools/bin/fastchess
+      - name: opening book for this shard
+        # 960 starts x 20 lines of 8 random quiet plies, seeded per shard: no opening repeats inside a shard
+        # (a repeat replays the identical game) and shards almost surely never share one.
+        run: python tools/make_book.py --plies 8 --per-start 20 --seed "$((SEED + SHARD))" --out data/book.epd
       - name: generate
-        run: python tools/datagen.py gen --engine "$BOT" --nodes "$NODES" --games "$GAMES" --concurrency 2 --seed "$((SEED + SHARD))" --out "data/shard-$SHARD.pgn"
+        run: python tools/datagen.py gen --engine "$BOT" --nodes "$NODES" --games "$GAMES" --concurrency 2 --seed "$((SEED + SHARD))" --book data/book.epd --out "data/shard-$SHARD.pgn"
       - uses: actions/upload-artifact@v4
         with:
           name: datagen-${{ github.run_id }}-shard-${{ matrix.shard }}
