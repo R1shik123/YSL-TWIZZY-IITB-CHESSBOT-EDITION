@@ -68,3 +68,16 @@ Decisions
   rows 2-7 + 4a/4b behind flags while SPRTs run (no CPU-heavy commands then), tests are flag A/Bs on
   one file, run back to back. Time screens at st=0.1 with HARD_MARGIN=0.03 on both engines (the
   0.095 s margin leaves 5 ms at 0.1 s); confirmations stay at 0.25 s with the real margin.
+
+### 4 Dec, testing-speed research (docs/TESTING_RESEARCH.md) -> spec p1-04
+- D1-017 SPRT budget math (Van den Bergh, normalized Elo): worst case ~1.05M/(elo1-elo0)^2 games;
+  [0,10] ~10k games, [0,20] ~2.6k, [0,40] ~650. Screens use [0,20]; [0,10] only on big machines.
+- D1-018 Keep balanced Chess960 starts: efficiency ~ sqrt(d(1-d)) peaks at 50% draws; our shallow
+  engine draws far less, so fishtest-style biased books would hurt. Measure (C2) before any change.
+- D1-019 Pentanomial pairs must stay together in any distributed setup (accounting identity);
+  vendored vdbergh LLRcalc.py (MIT) as the single LLR implementation for the farm.
+- D1-020 Compute: Codespaces (120 core-hours free per account, up to 32 cores, blocked not billed at
+  quota) is the best immediate source; Actions minutes stay with A2's datagen; OpenBench too heavy.
+- D1-021 Realism: devcontainer parity (bench node counts identical across machines), timed games
+  only on physical cores, OpenBench-style time scaling by measured nodes/s when pooling machines,
+  two-stage testing (screen, then 0.25 s confirmation without adjudication).
