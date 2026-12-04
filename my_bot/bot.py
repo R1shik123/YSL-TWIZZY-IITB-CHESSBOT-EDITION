@@ -96,13 +96,18 @@ USE_IIR = False
 
 
 # ===== CONSTANTS: EVAL =====
-# Our own numbers (BUILD_SPEC Appendix A). Index by piece type: -, P, N, B, R, Q, K.
-MAT_MG = (0, 90, 320, 335, 470, 950, 0)
-MAT_EG = (0, 115, 305, 325, 520, 960, 0)
-TEMPO = 10           # bonus for the side to move
+USE_EVAL_A4 = False
+USE_EVAL_A5 = False
+USE_EVAL_A6 = False
+USE_EVAL_A7 = False
+USE_EVAL_A8 = False
+PAWN_HASH_MAX = 1 << 15
 
-
-# ===== EVALUATION =====
+_SYMBOLS = "-PNBRQK"
+_FULL = chess.BB_ALL
+_FILE_A, _FILE_H = chess.BB_FILES[0], chess.BB_FILES[7]
+_MOB_CENTER = (0, 0, 4, 6, 6, 12)
+_ATTACK_UNITS = (0, 0, 2, 2, 3, 5)
 
 def _pst(pt, sq, endgame):
     """Piece-square bonus for a WHITE piece of type pt on sq (Appendix A2 formulas).
@@ -140,16 +145,196 @@ def _pst(pt, sq, endgame):
     return -10 if r == 1 else -30 - 12 * (r - 2)
 
 
-def _table(mat, endgame, black):
-    """Material + PST for every piece type and square; a black piece reads the
-    square mirrored top to bottom (sq ^ 56), so the tables are colour-symmetric."""
-    return [[mat[pt] + _pst(pt, sq ^ 56 if black else sq, endgame) for sq in range(64)]
-            if pt else None for pt in range(7)]
+def _seed_weights():
+    """Seed our Appendix A weights under the canonical tracing names."""
+    weights = {"TEMPO": 10, "SHELTER_PAWN_MG": 10, "SHELTER_OPEN_MG": -15, "UNDEVELOPED_MG": -10}
+    phase_seeds = (
+        ("MG", (90, 320, 335, 470, 950), (-10, -10, 30, 25, 12), (5, 10, 15, 25, 40, 60), (4, 4, 2, 1)),
+        ("EG", (115, 305, 325, 520, 960), (-20, -15, 50, 10, 6), (10, 20, 35, 55, 85, 130), (4, 5, 4, 2)),
+    )
+    for phase, material, structure, passed, mobility in phase_seeds:
+        for symbol, value in zip(_SYMBOLS[1:6], material):
+            weights[f"MAT_{phase}[{symbol}]"] = value
+        for pt in chess.PIECE_TYPES:
+            for sq, name in enumerate(chess.SQUARE_NAMES):
+                weights[f"PST_{phase}[{_SYMBOLS[pt]}][{name}]"] = _pst(pt, sq, phase == "EG")
+        for name, value in zip(("DOUBLED", "ISOLATED", "BISHOP_PAIR", "ROOK_OPEN", "ROOK_SEMI"), structure):
+            weights[f"{name}_{phase}"] = value
+        for rank, value in enumerate(passed, 1):
+            weights[f"PASSED_{phase}[{rank}]"] = value
+        for symbol, value in zip("NBRQ", mobility):
+            weights[f"MOB_{phase}[{symbol}]"] = value
+    return weights
 
 
-# Built once at import from the formulas above (no literal 64-entry tables).
-MG_W, EG_W = _table(MAT_MG, False, False), _table(MAT_EG, True, False)
-MG_B, EG_B = _table(MAT_MG, False, True), _table(MAT_EG, True, True)
+W = _seed_weights()
+
+
+# ===== EVALUATION =====
+
+PAWN_HASH = {}
+
+
+def _build_eval_tables():
+    """Fold material into the PSTs and bind phase weights outside the hot loop."""
+    global MG_W, EG_W, MG_B, EG_B, TEMPO, _DOUBLED, _ISOLATED, _BISHOP_PAIR
+    global _ROOK_OPEN, _ROOK_SEMI, _PASSED_MG, _PASSED_EG, _MOB_MG, _MOB_EG
+    global _SHELTER_PAWN, _SHELTER_OPEN, _UNDEVELOPED
+
+    def table(phase):
+        rows = [None]
+        for symbol in _SYMBOLS[1:]:
+            material = W.get(f"MAT_{phase}[{symbol}]", 0)
+            rows.append(tuple(material + W[f"PST_{phase}[{symbol}][{sq}]"] for sq in chess.SQUARE_NAMES))
+        return tuple(rows)
+
+    MG_W, EG_W = table("MG"), table("EG")
+    MG_B = (None,) + tuple(tuple(row[sq ^ 56] for sq in chess.SQUARES) for row in MG_W[1:])
+    EG_B = (None,) + tuple(tuple(row[sq ^ 56] for sq in chess.SQUARES) for row in EG_W[1:])
+    _DOUBLED, _ISOLATED, _BISHOP_PAIR, _ROOK_OPEN, _ROOK_SEMI = (
+        (W[f"{name}_MG"], W[f"{name}_EG"])
+        for name in ("DOUBLED", "ISOLATED", "BISHOP_PAIR", "ROOK_OPEN", "ROOK_SEMI")
+    )
+    _PASSED_MG = (0,) + tuple(W[f"PASSED_MG[{r}]"] for r in range(1, 7)) + (0,)
+    _PASSED_EG = (0,) + tuple(W[f"PASSED_EG[{r}]"] for r in range(1, 7)) + (0,)
+    _MOB_MG = (0, 0) + tuple(W[f"MOB_MG[{symbol}]"] for symbol in "NBRQ")
+    _MOB_EG = (0, 0) + tuple(W[f"MOB_EG[{symbol}]"] for symbol in "NBRQ")
+    _SHELTER_PAWN, _SHELTER_OPEN = W["SHELTER_PAWN_MG"], W["SHELTER_OPEN_MG"]
+    _UNDEVELOPED, TEMPO = W["UNDEVELOPED_MG"], W["TEMPO"]
+    PAWN_HASH.clear()
+
+
+_build_eval_tables()
+
+
+def _nfill(bits):
+    bits |= bits << 8
+    bits |= bits << 16
+    return (bits | bits << 32) & _FULL
+
+
+def _sfill(bits):
+    bits |= bits >> 8
+    bits |= bits >> 16
+    return bits | bits >> 32
+
+
+def _adjacent(bits):
+    return ((bits & ~_FILE_H) << 1) | ((bits & ~_FILE_A) >> 1)
+
+
+def _pawn_terms(wp, bp):
+    """Cache structure scores and rook file masks under the two pawn bitboards."""
+    key = (wp, bp)
+    saved = PAWN_HASH.get(key)
+    if saved is not None:
+        return saved
+
+    wf, bf = _sfill(_nfill(wp)), _sfill(_nfill(bp))
+    wfront, bfront = _nfill(wp << 8), _sfill(bp >> 8)
+    doubled = (wp & wfront).bit_count() - (bp & bfront).bit_count()
+    isolated = (wp & ~_adjacent(wf)).bit_count() - (bp & ~_adjacent(bf)).bit_count()
+    mg = doubled * _DOUBLED[0] + isolated * _ISOLATED[0]
+    eg = doubled * _DOUBLED[1] + isolated * _ISOLATED[1]
+    for sq in chess.scan_forward(wp & ~(bfront | _adjacent(bfront))):
+        rank = sq >> 3
+        mg += _PASSED_MG[rank]
+        eg += _PASSED_EG[rank]
+    for sq in chess.scan_forward(bp & ~(wfront | _adjacent(wfront))):
+        rank = 7 - (sq >> 3)
+        mg -= _PASSED_MG[rank]
+        eg -= _PASSED_EG[rank]
+    saved = (mg, eg, ~(wf | bf) & _FULL, bf & ~wf, wf & ~bf)
+    if len(PAWN_HASH) > PAWN_HASH_MAX:
+        PAWN_HASH.clear()
+    PAWN_HASH[key] = saved
+    return saved
+
+
+def _mobility(board, own, enemy_pawn_attacks, enemy_king):
+    """Score safe mobility and king-zone attacks using the occupancy attack tables."""
+    occupied = board.occupied
+    safe = ~(own | enemy_pawn_attacks)
+    zone = 0 if enemy_king is None else chess.BB_KING_ATTACKS[enemy_king] | chess.BB_SQUARES[enemy_king]
+    mg = eg = attackers = units = 0
+    for pt, pieces in ((2, board.knights), (3, board.bishops), (4, board.rooks), (5, board.queens)):
+        mobility = 0
+        for sq in chess.scan_forward(pieces & own):
+            if pt == 2:
+                attacks = chess.BB_KNIGHT_ATTACKS[sq]
+            else:
+                attacks = 0
+                if pt != 4:
+                    attacks = chess.BB_DIAG_ATTACKS[sq][chess.BB_DIAG_MASKS[sq] & occupied]
+                if pt != 3:
+                    attacks |= chess.BB_RANK_ATTACKS[sq][chess.BB_RANK_MASKS[sq] & occupied]
+                    attacks |= chess.BB_FILE_ATTACKS[sq][chess.BB_FILE_MASKS[sq] & occupied]
+            mobility += (attacks & safe).bit_count() - _MOB_CENTER[pt]
+            hits = attacks & zone
+            if hits:
+                attackers += 1
+                units += _ATTACK_UNITS[pt] * hits.bit_count()
+        mg += _MOB_MG[pt] * mobility
+        eg += _MOB_EG[pt] * mobility
+    if attackers >= 2:
+        mg += min(500, units * units // 4)
+    return mg, eg
+
+
+def _shelter_masks(color, sq):
+    """Bind the nearby files and two front ranks for kings close to home."""
+    rank, file = sq >> 3, sq & 7
+    if not (rank <= 1 if color else rank >= 6):
+        return ()
+    step = 1 if color else -1
+    front = chess.BB_RANKS[rank + step] | chess.BB_RANKS[rank + 2 * step]
+    return tuple((front & chess.BB_FILES[f], chess.BB_FILES[f])
+                 for f in range(max(0, file - 1), min(8, file + 2)))
+
+
+_SHELTER_MASKS = tuple(tuple(_shelter_masks(color, sq) for sq in chess.SQUARES)
+                       for color in (chess.BLACK, chess.WHITE))
+
+
+def _shelter(color, king, pawns):
+    if king is None:
+        return 0
+    mg = 0
+    for front, file in _SHELTER_MASKS[color][king]:
+        if pawns & front:
+            mg += _SHELTER_PAWN
+        elif not pawns & file:
+            mg += _SHELTER_OPEN
+    return mg
+
+
+def _can_win(board, own):
+    bishops = (board.bishops & own).bit_count()
+    return own & (board.pawns | board.rooks | board.queens) or bishops >= 2 or (bishops and board.knights & own)
+
+
+def _mop_up(strong, lone):
+    file, rank = lone & 7, lone >> 3
+    edge = max(3 - file, file - 4) + max(3 - rank, rank - 4)
+    return 400 + 22 * edge - 14 * chess.square_distance(strong, lone)
+
+
+def _endgame(board, score, white, black, wk, bk):
+    """Suppress unwinnable advantages, encourage mate and fade near a rule draw."""
+    if score and not _can_win(board, white if score > 0 else black):
+        score = 0
+    if wk is not None and bk is not None:
+        majors = board.rooks | board.queens
+        if black == chess.BB_SQUARES[bk] and white & majors:
+            score += _mop_up(wk, bk)
+        if white == chess.BB_SQUARES[wk] and black & majors:
+            score -= _mop_up(bk, wk)
+    if board.halfmove_clock > 20:
+        s = score * (120 - board.halfmove_clock)
+        score = s // 100 if s >= 0 else -(-s // 100)
+    return score
+
+
 
 
 def evaluate(board):
@@ -178,12 +363,45 @@ def evaluate(board):
             mg -= tm[sq]
             eg -= te[sq]
             bb ^= lsb
+    if USE_EVAL_A4 or USE_EVAL_A5 or USE_EVAL_A6 or USE_EVAL_A7:
+        wp, bp = board.pawns & occ_w, board.pawns & occ_b
+        if USE_EVAL_A4 or USE_EVAL_A7:
+            pawn_mg, pawn_eg, open_files, semi_w, semi_b = _pawn_terms(wp, bp)
+            if USE_EVAL_A4:
+                mg += pawn_mg
+                eg += pawn_eg
+            if USE_EVAL_A7:
+                bishops = board.bishops
+                pair = ((bishops & occ_w).bit_count() >= 2) - ((bishops & occ_b).bit_count() >= 2)
+                rooks_w, rooks_b = board.rooks & occ_w, board.rooks & occ_b
+                open_count = (rooks_w & open_files).bit_count() - (rooks_b & open_files).bit_count()
+                semi_count = (rooks_w & semi_w).bit_count() - (rooks_b & semi_b).bit_count()
+                minors = board.knights | bishops
+                back = ((minors & occ_w & chess.BB_RANK_1).bit_count()
+                        - (minors & occ_b & chess.BB_RANK_8).bit_count())
+                mg += pair * _BISHOP_PAIR[0] + open_count * _ROOK_OPEN[0] + semi_count * _ROOK_SEMI[0]
+                mg += back * _UNDEVELOPED
+                eg += pair * _BISHOP_PAIR[1] + open_count * _ROOK_OPEN[1] + semi_count * _ROOK_SEMI[1]
+        if USE_EVAL_A5 or USE_EVAL_A6:
+            wk, bk = board.king(chess.WHITE), board.king(chess.BLACK)
+            if USE_EVAL_A5:
+                wa = (((wp & ~_FILE_A) << 7) | ((wp & ~_FILE_H) << 9)) & _FULL
+                ba = ((bp & ~_FILE_A) >> 9) | ((bp & ~_FILE_H) >> 7)
+                wm, we = _mobility(board, occ_w, ba, bk)
+                bm, be = _mobility(board, occ_b, wa, wk)
+                mg += wm - bm
+                eg += we - be
+            if USE_EVAL_A6:
+                mg += _shelter(chess.WHITE, wk, wp) - _shelter(chess.BLACK, bk, bp)
+
     phase = (board.knights.bit_count() + board.bishops.bit_count()
              + 2 * board.rooks.bit_count() + 4 * board.queens.bit_count())
     if phase > 24:
         phase = 24
     s = mg * phase + eg * (24 - phase)
     score = s // 24 if s >= 0 else -(-s // 24)  # round toward zero so mirrored positions score exactly opposite
+    if USE_EVAL_A8:
+        score = _endgame(board, score, occ_w, occ_b, board.king(chess.WHITE), board.king(chess.BLACK))
     return (score if board.turn == chess.WHITE else -score) + TEMPO
 
 
