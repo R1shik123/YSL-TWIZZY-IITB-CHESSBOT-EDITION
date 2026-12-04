@@ -41,7 +41,8 @@ The loop for every feature bundle (B = the bundle id, N = next version number):
    No decision after 3000 games -> keep only if Elo > 0 and LOS > 90%.
    Pure speed changes (same search, faster) skip SPRT but MUST keep `bench.py` node counts identical.
 6. Commit: `vN+1 B: <what> (SPRT st=0.1: H1, Elo +X +/- Y, G games)` and append the same line to
-   `versions/CHANGELOG.md`. Push.
+   `versions/CHANGELOG.md`. `git pull --rebase` (the research side also pushes, to docs/ and
+   new tools/ files only), then push.
 
 Stop and report (do not loop) if: a check FAILs twice after a fix attempt; any match shows a
 timeout, crash or illegal move; a bundle is rejected after one fix attempt; or anything in this
