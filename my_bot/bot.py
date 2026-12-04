@@ -86,7 +86,7 @@ IIR_DEPTH = 4
 # Phase 2 feature flags: each bundle sets its flag to True when its SPRT accepts it (A/B via UCI).
 USE_PVS = False
 USE_ASP = False
-USE_NMP = True
+USE_NMP = False
 USE_LMR = False
 USE_LMP = False
 USE_RFP = False
