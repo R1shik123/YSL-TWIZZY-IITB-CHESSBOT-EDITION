@@ -167,10 +167,15 @@ def main():
                 parts.append(f"depth {info['depth']}")
             if isinstance(info.get("nodes"), int):
                 parts.append(f"nodes {info['nodes']}")
-            if isinstance(info.get("score"), int) and abs(info["score"]) < 30000:
-                parts.append(f"score cp {info['score']}")
-            else:                                  # bots without LAST_INFO (house bots): a neutral
-                parts.append("score cp 0")         # score only so fastchess doesn't warn every move
+            score = info.get("score")
+            if isinstance(score, int):
+                if abs(score) >= getattr(bot, "MATE_BOUND", 30000):
+                    sign = 1 if score > 0 else -1
+                    mate = getattr(bot, "MATE", None)
+                    distance = (mate - abs(score) + 1) // 2 if isinstance(mate, int) else 1
+                    parts.append(f"score mate {sign * distance}")
+                else:
+                    parts.append(f"score cp {score}")
             send(" ".join(parts))
             send(f"bestmove {move.uci() if isinstance(move, chess.Move) else '0000'}")
         elif cmd == "quit":

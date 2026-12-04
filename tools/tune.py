@@ -22,7 +22,7 @@ from features import INDEX, MATERIAL_NAMES, MAX_PHASE, NAMES, SECTIONS, W, exact
 TEMPO = INDEX["TEMPO"]
 PIECE_VALUES = (0, 1, 3, 3, 5, 9, 0)
 CACHE_VERSION = b"p2-01/1"
-PST_SQUARE = re.compile(r"^(PST_(?:MG|EG)\[[PNBRQK]\])\[([a-h][1-8])\]$")
+PST_SQUARE = re.compile(r"^(PST_(?:MG|EG)\[[PNBQ]\])\[([a-h][1-8])\]$")
 MIRROR = np.arange(len(NAMES))
 for index, name in enumerate(NAMES):
     match = PST_SQUARE.fullmatch(name)
@@ -85,7 +85,7 @@ def hanging_capture(board):
     return False
 
 
-def read_csv(paths, drop_hanging):
+def read_csv(paths, drop_hanging, sections):
     builder = MatrixBuilder()
     results, scores, groups = [], [], []
     legacy = False
@@ -111,7 +111,7 @@ def read_csv(paths, drop_hanging):
                     raise ValueError(f"{path}:{reader.line_num}: {error}") from error
                 if board.is_check() or (drop_hanging and hanging_capture(board)):
                     continue
-                position = trace(board)
+                position = trace(board, sections)
                 if position[-1]:
                     continue
                 builder.append(position)
@@ -123,8 +123,10 @@ def read_csv(paths, drop_hanging):
     return builder.matrix(), np.array(results), np.array(scores), np.array(groups), legacy
 
 
-def load_csv(paths, drop_hanging):
+def load_csv(paths, drop_hanging, sections=SECTIONS):
     digest = hashlib.sha1(CACHE_VERSION + bytes([drop_hanging]))
+    for section in sorted(sections):
+        digest.update(section.encode("ascii"))
     for path in paths:
         digest.update(b"\0file\0")
         with open(path, "rb") as handle:
@@ -137,7 +139,7 @@ def load_csv(paths, drop_hanging):
         with np.load(cache, allow_pickle=False) as data:
             matrix = Matrix(data["rows"], data["cols"], data["values"], data["offsets"])
             return matrix, data["results"], data["scores"], data["groups"], data["legacy"].item()
-    matrix, results, scores, groups, legacy = read_csv(paths, drop_hanging)
+    matrix, results, scores, groups, legacy = read_csv(paths, drop_hanging, sections)
     # Publish a complete archive so simultaneous runs never read a partial matrix.
     with tempfile.NamedTemporaryFile(dir=runs, suffix=".npz", delete=False) as handle:
         temporary = Path(handle.name)
@@ -223,7 +225,7 @@ def initial_weights(tie):
 
 
 def tune(paths, args):
-    matrix, results, scores, groups, legacy = load_csv(paths, args.drop_hanging)
+    matrix, results, scores, groups, legacy = load_csv(paths, args.drop_hanging, args.sections)
     if legacy:
         print("Warning: legacy CSV rows without game IDs use a position-level split.", file=sys.stderr)
     train, holdout = split(groups, args.seed)
@@ -247,7 +249,7 @@ def tune(paths, args):
     print(f"Python weights: {output}")
 
 
-def check(spec):
+def check(spec, requested):
     path = resolve_bot(spec)
     bot = load_bot(path)
     weights = getattr(bot, "W", {})
@@ -256,10 +258,11 @@ def check(spec):
     ):
         raise ValueError("bot.W must map canonical names from features.NAMES to integer weights")
     weights = W | dict(weights)
-    sections = {section for section in SECTIONS if getattr(bot, f"USE_EVAL_{section}", False)}
+    for section in SECTIONS:
+        setattr(bot, f"USE_EVAL_{section}", section in requested)
     mismatches = 0
     for board in sample_positions(2000, 1):
-        expected, actual = exact_eval(board, weights, sections), bot.evaluate(board)
+        expected, actual = exact_eval(board, weights, requested), bot.evaluate(board)
         if expected != actual:
             mismatches += 1
             if mismatches <= 5:
@@ -282,7 +285,7 @@ def selftest(args):
             delta[index] = initial[index] * -0.5
     builder = MatrixBuilder()
     for board in sample_positions(30000, 2):
-        position = trace(board)
+        position = trace(board, args.sections)
         if not position[-1]:
             builder.append(position)
     matrix = builder.matrix()
@@ -302,11 +305,20 @@ def selftest(args):
     return not (after < before and correlation >= 0.9)
 
 
+def parse_sections(value):
+    sections = frozenset(part.strip().upper() for part in value.split(",") if part.strip())
+    if not sections <= SECTIONS:
+        raise argparse.ArgumentTypeError("expected comma-separated sections A4 through A8")
+    return sections
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv", nargs="*", help="one or more datagen CSVs")
     parser.add_argument("--check", metavar="BOT", help="check exact parity on 2000 Chess960 positions")
     parser.add_argument("--selftest", action="store_true")
+    parser.add_argument("--sections", type=parse_sections, default=SECTIONS,
+                        help='enabled terms, e.g. A4,A5 (default: all); "" for A1-A3 only')
     parser.add_argument("--lam", type=float, default=0.5, help="game-result proportion (0-1)")
     parser.add_argument("--freeze", nargs="?", const="mat", choices=("mat", "none"), default="mat")
     parser.add_argument("--drop-hanging", action=argparse.BooleanOptionalAction, default=True)
@@ -321,7 +333,7 @@ def main():
         parser.error("require 0 <= --lam <= 1, --epochs >= 1 and finite --lr > 0")
     try:
         if args.check:
-            return check(args.check)
+            return check(args.check, args.sections)
         if args.selftest:
             return selftest(args)
         tune(args.csv, args)
