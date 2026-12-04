@@ -7,11 +7,11 @@ gitauth() (
     : "${GH_TOKEN:?Export a GitHub token with access to the repository}"
     auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
     unset GH_TOKEN
-    # Limit the header to GitHub and pass it in the child environment, outside argv.
-    GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=2 \
-        GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
-        GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" \
-        GIT_CONFIG_KEY_1=credential.helper GIT_CONFIG_VALUE_1= git "$@"
+    # Use a command-local header so clone, pull and push never persist credentials.
+    GIT_TERMINAL_PROMPT=0 GIT_TRACE=0 GIT_TRACE_CURL=0 GIT_CURL_VERBOSE=0 \
+        GIT_TRACE2=0 GIT_TRACE2_EVENT=0 GIT_TRACE2_PERF=0 \
+        git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+        -c credential.helper= "$@"
 )
 
 if [[ ${BASH_SOURCE[0]} != "$0" ]]; then

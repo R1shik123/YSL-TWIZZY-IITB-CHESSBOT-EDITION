@@ -183,15 +183,14 @@ def optimize(matrix, results, labels, train, holdout, initial, mapping, k, args)
     residual = np.zeros(len(labels))
     scale = 2 * k / np.count_nonzero(train)
 
-    def loss(params):
-        probability = sigmoid(k * matrix.scores(params, cols))
-        return float(np.mean((probability[holdout] - labels[holdout]) ** 2))
+    def probabilities(params):
+        return sigmoid(k * matrix.scores(params, cols))
 
     best = weights.copy()
-    before = best_loss = loss(best)
+    probability = probabilities(weights)
+    before = best_loss = float(np.mean((probability[holdout] - labels[holdout]) ** 2))
     best_epoch = 0
     for epoch in range(1, args.epochs + 1):
-        probability = sigmoid(k * matrix.scores(weights, cols))
         error = probability - labels
         residual[train] = scale * error[train] * probability[train] * (1 - probability[train])
         gradient = matrix.gradient(residual, cols)
@@ -199,19 +198,20 @@ def optimize(matrix, results, labels, train, holdout, initial, mapping, k, args)
         first = 0.9 * first + 0.1 * gradient
         second = 0.999 * second + 0.001 * gradient ** 2
         weights -= args.lr * (first / (1 - 0.9 ** epoch)) / (np.sqrt(second / (1 - 0.999 ** epoch)) + 1e-8)
-        if epoch % 10 and epoch != args.epochs:
-            continue
-        rounded = np.rint(weights)
-        candidate_loss = loss(rounded)
+        probability = probabilities(weights)
+        error = probability - labels
+        candidate_loss = float(np.mean(error[holdout] ** 2))
         if candidate_loss < best_loss:
-            best, best_loss, best_epoch = rounded, candidate_loss, epoch
+            best, best_loss, best_epoch = weights.copy(), candidate_loss, epoch
         if epoch % 100 == 0:
             result_loss = np.mean((probability[holdout] - results[holdout]) ** 2)
             print(f"epoch {epoch}: train {np.mean(error[train] ** 2):.6f}, "
                   f"holdout {candidate_loss:.6f}, vs result {result_loss:.6f}", flush=True)
         if epoch - best_epoch >= 300:
             break
-    return best[mapping].astype(np.int64), before, best_loss
+    rounded = np.rint(best).astype(np.int64)
+    after = float(np.mean((probabilities(rounded)[holdout] - labels[holdout]) ** 2))
+    return rounded[mapping], before, after
 
 
 def initial_weights(tie):
