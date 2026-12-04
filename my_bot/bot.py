@@ -243,6 +243,7 @@ def _key_any(b):
 
 
 KEY = _key_std               # set per search: _key_std on a plain chess.Board, else _key_any
+STANDARD = True              # set per search: the board plays standard (Chess960) rules
 
 
 def enc(m):
@@ -282,6 +283,15 @@ def terminal_score(board, ply):
     return MATE - ply if outcome.winner == board.turn else ply - MATE
 
 
+def _insufficient(board):
+    """Insufficient material. In standard chess it is impossible while any pawn, rook or
+    queen is left, so the (slower) python-chess call is skipped then; variants have their
+    own rules and always ask."""
+    if STANDARD and (board.pawns | board.rooks | board.queens):
+        return False
+    return board.is_insufficient_material()
+
+
 def _hist_add(table, m, bonus):
     """History update with gravity: entries saturate at +/-16384 instead of growing forever."""
     row = table[m.from_square]
@@ -319,7 +329,7 @@ def qsearch(board, alpha, beta, ply):
     NODES += 1
     if NODES >= _CAP or _clock() > HARD:
         raise OutOfTime
-    if board.is_insufficient_material():
+    if _insufficient(board):
         return draw_score(ply)
     if ply >= MAX_PLY - 1:
         return evaluate(board)
@@ -404,7 +414,13 @@ def negamax(board, depth, alpha, beta, ply, pv):
     key = KEY(board)
     if key in REP or key in PATH:
         return draw_score(ply)
-    if board.halfmove_clock >= 100 or board.ply() >= 200 or board.is_insufficient_material():
+    if board.halfmove_clock >= 100 or board.ply() >= 200:
+        # The referee checks checkmate before these limits: a mate on the move that
+        # reaches them still wins, so look for "no legal moves" first.
+        if not any(board.generate_legal_moves()):
+            return terminal_score(board, ply)
+        return draw_score(ply)
+    if _insufficient(board):
         return draw_score(ply)
 
     # Mate distance pruning: no line from here can beat a mate already found closer to the root.
@@ -525,8 +541,9 @@ def _root(board, root_moves, depth, alpha, beta, result):
 def _build_rep(board):
     """REP = keys of the earlier game positions that can still recur: walk back through the
     move history up to the last capture or pawn move (the halfmove clock counts them)."""
-    global KEY
-    KEY = _key_std if type(board) is chess.Board else _key_any
+    global KEY, STANDARD
+    STANDARD = type(board) is chess.Board
+    KEY = _key_std if STANDARD else _key_any
     REP.clear()
     b = board.copy()
     for _ in range(min(b.halfmove_clock, len(b.move_stack))):

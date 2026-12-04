@@ -4,6 +4,7 @@
     python tools/bench.py --depth 6
     python tools/bench.py --eval          # also microseconds per evaluate() call
     python tools/bench.py --bot versions/v2.py
+    python tools/bench.py --selftest      # behaviour cases that must pass (exit code 1 if not)
 
 Each position is searched by a freshly imported bot (empty tables) through its
 bench_search(board, depth), so the node count depends only on the code: a speed-only
@@ -21,6 +22,25 @@ from _common import SCREEN_POSITIONS, chess960_board, load_bot, resolve_bot  # n
 # Chess960 start #518 (the standard setup) + the 7 fixed middlegame/endgame FENs.
 BENCH = [p for p in SCREEN_POSITIONS if p[0] == "960 start #518" or not p[0].startswith("960 start")]
 
+# --selftest: (name, FEN, move the bot must play at 0.25 s). Later bundles add their cases.
+SELFTEST = [
+    ("mate on the 200th ply", "r5k1/8/8/8/8/8/5PPP/6K1 b - - 0 100", "a8a1"),
+    ("mate on the 100th quiet half-move", "6k1/5ppp/8/8/8/8/8/R5K1 w - - 99 120", "a1a8"),
+]
+
+
+def selftest(path):
+    """Fresh import per case; returns the number of failures."""
+    fails = 0
+    for name, fen, want in SELFTEST:
+        bot = load_bot(path)
+        move = bot.get_move(chess960_board(fen), 0.25)
+        ok = move.uci() == want
+        fails += not ok
+        print(f"  {'OK  ' if ok else 'FAIL'}  {name}: played {move.uci()}, want {want}")
+    print(f"selftest: {len(SELFTEST) - fails}/{len(SELFTEST)} passed")
+    return fails
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -28,9 +48,12 @@ def main():
     ap.add_argument("--depth", type=int, default=5)
     ap.add_argument("--eval", action="store_true", help="also time evaluate() (microseconds per call)")
     ap.add_argument("--quiet", action="store_true", help="only the summary line")
+    ap.add_argument("--selftest", action="store_true", help="only the behaviour cases; exit 1 on a miss")
     args = ap.parse_args()
 
     path = resolve_bot(args.bot)
+    if args.selftest:
+        sys.exit(1 if selftest(path) else 0)
     total_nodes, total_time = 0, 0.0
     for name, fen in BENCH:
         bot = load_bot(path)

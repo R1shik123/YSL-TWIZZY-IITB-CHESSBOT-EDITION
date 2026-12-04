@@ -2,3 +2,4 @@
 
 v2 P1: core engine (ID alpha-beta, qsearch, TT, ordering, draws, tapered PST eval, forced move, NODE_LIMIT + tunables, bench.py) (SPRT st=0.25 vs v1: H1, Elo +990, 150 games; level2 40-0)
 p1-01 B: HARD_MARGIN = 0.095 s (deadline min(70%, limit - 0.095)); safety fix, no SPRT. Referee slowest at 0.25 s: 0.172 s alone, 0.250 s under 8-way load
+p1-02: mate on the move that reaches the 50-move/200-ply limit + cheap insufficient-material guard; bug fix, no SPRT. bench 609904 unchanged, 57.8k -> 59.3k nodes/s; selftest 2/2 (v2: 0/2)
