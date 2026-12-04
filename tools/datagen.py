@@ -92,12 +92,19 @@ def comment_score(comment):
 def extract(args):
     rng = random.Random(args.seed or 1)
     rows, games = [], 0
+    seen_games, duplicates = set(), 0
     for path in args.pgn:
         with open(path, encoding="utf-8", errors="replace") as f:
             while (game := chess.pgn.read_game(f)) is not None:
                 result = {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}.get(game.headers.get("Result"))
                 if result is None:
                     continue
+                # Node-limited self-play replays the same game whenever an opening repeats: keep one copy.
+                ident = hash((game.headers.get("FEN", ""), " ".join(m.uci() for m in game.mainline_moves())))
+                if ident in seen_games:
+                    duplicates += 1
+                    continue
+                seen_games.add(ident)
                 games += 1
                 board = game.board()
                 prev_capture, candidates = False, []
@@ -123,7 +130,7 @@ def extract(args):
             w.writerow([fen, r, "" if s is None else s, game, ply])
     wins = sum(r == 1.0 for _, r, *_ in rows)
     draws = sum(r == 0.5 for _, r, *_ in rows)
-    print(f"{games} games -> {len(rows)} quiet positions ({wins} white wins, {draws} draws, "
+    print(f"{games} games ({duplicates} duplicates skipped) -> {len(rows)} quiet positions ({wins} white wins, {draws} draws, "
           f"{len(rows) - wins - draws} black wins) -> {out}")
 
 

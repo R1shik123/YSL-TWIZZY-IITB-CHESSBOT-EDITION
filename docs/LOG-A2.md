@@ -2,6 +2,19 @@
 
 Newest entry first. Decisions are numbered D-nnn and stay valid until a later entry replaces them.
 
+## 4 Dec 2026 (Fri), late: compute on GitHub Actions, opening-book wrap
+
+- D-016 `.github/workflows/datagen.yml` (manual dispatch only, never on push): sharded node-limited datagen, up to
+  20 jobs x 2 vCPU, one PGN artifact per shard (`gh run download <id> -D data/actions/`). Tested twice
+  (runs 47390370804, 47390869183: success). A2 started D1-A: run 47391086550, 10 shards x 500 games,
+  3000 nodes, seed 5000, bot my_bot (main c81cfce = v2 eval, flags off). Expected ~250-300 runner-minutes.
+- D-017 Book wrap: 11,520 openings < 20,000 games, and fastchess cycles the shuffled book, so a 20k-game D1 on
+  the r6 book replays ~8,500 identical games. Fixed in c81cfce: datagen builds a fresh book with 1.25 x games
+  distinct openings by default (8 random quiet plies, same seed as fastchess's order); each Actions shard
+  builds its own 19,200-line book. Safety net: `datagen extract` now drops duplicate games (same start + moves).
+- Verified depth per setting on 12 middlegames (A2 sandbox): st 0.1 default margin = depth 1-2; st 0.1 with
+  HARD_MARGIN 0.03 = depth 3-4; st 0.25 = depth 3-5 (Round 1).
+
 ## 4 Dec 2026 (Fri), night: p2-02 review, void SPRTs, p2-03 and p2-04 written
 
 B2 delivered p2-02 Part 0 (7705fa4) and Part 2 (9bcd975), then five H0s (3a-3e) at st=0.1 within an hour.
