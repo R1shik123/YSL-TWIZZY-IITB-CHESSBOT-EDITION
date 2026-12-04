@@ -5,6 +5,8 @@ Evidence: B1's Phase 1 report (slowest referee time 0.209 s unloaded with the se
 0.175 s, 0.302 s under overload; middlegame depth 2-3 at 0.25 s; 57.9k nodes/s); FEATURES.md S6-S11;
 Stockfish removal tests (shallow pruning is the biggest block); Vrzina 2023 (aspiration was neutral).
 
+Do docs/specs/p1-02-terminal-order.md (bug fix) right after section B.
+
 ## A. Housekeeping (no SPRT)
 1. `cp my_bot/bot.py versions/v2.py`, commit; `git tag v2` on that commit; `git push --tags`.
 2. Delete the stale remote branch: `git push origin --delete p1/core` (its work is on main, rebased).
@@ -25,7 +27,7 @@ reductions, PVS). Changes that add work per node (SEE, ETC, eval terms) must be 
 
 | # | bundle | flags | screen | notes |
 |---|---|---|---|---|
-| 1 | 2b null move | USE_NMP | `--nodes 10000 --adjudicate --elo1 20` | biggest single gain |
+| 1 | 2b null move | USE_NMP, NMP_BASE = 2 | `--nodes 10000 --adjudicate --elo1 20` | biggest single gain; then A/B `--a-opt NMP_BASE=3 --b-opt NMP_BASE=2` at nodes 10000, keep the winner (Heinz 1999: R=2 below depth 7) |
 | 2 | 2d RFP + futility + LMP | USE_RFP, USE_FUT, USE_LMP | `--nodes 10000 --adjudicate --elo1 10` | |
 | 3 | 2a PVS only | USE_PVS | `--nodes 10000 --adjudicate --elo1 5` | prerequisite of LMR re-searches |
 | 4 | 2c LMR + IIR | USE_LMR, USE_IIR | `--nodes 10000 --adjudicate --elo1 10` | conservative: quiets only |

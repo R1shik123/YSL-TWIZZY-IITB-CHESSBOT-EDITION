@@ -25,3 +25,23 @@ Decisions
 - D1-005 Test modes: node-limited screening only for changes that keep the cost per node (pruning,
   reductions, PVS); anything adding work per node (SEE, ETC, eval terms) is screened by time.
   Apple Silicon: time-based concurrency <= performance cores - 1 (efficiency cores skew time tests).
+
+### 4 Dec, A1 deep review of v2 (sandbox: Python 3.12, 1 core)
+- Reproduced bench exactly (609904 nodes, deterministic); 69.7k nodes/s here vs 57.9k on B1's Mac.
+- Profile, 3 middlegames depth 5: python-chess move generation 31% (generate_legal_moves cumulative),
+  evaluate 18% (4.7 us/call), push 15%, is_check/checkers 6%, order_moves 6%, insufficient-material 3%.
+- D1-006 BUG (fixed by p1-02): mates delivered by the move reaching halfmove 100 or ply 200 were scored
+  as draws (referee scores the mate first). Prototype fix verified on both FENs, bench nodes unchanged.
+- D1-007 Insufficient-material guard (pawns|rooks|queens present -> skip the call), standard boards:
+  +3-4% nodes/s, identical nodes.
+- D1-008 Staged move generation (S5) prototyped: TT move, captures+queen promotions, killers, quiets.
+  Only ~1% faster at v2 (double generation at all-nodes eats the savings at cut-nodes). Deprioritized;
+  re-measure after PVS/LMR, when null-window cut nodes dominate.
+- D1-009 Capping check extensions at ply < 2*root_depth changed nothing at depth 5 (identical nodes):
+  not needed now.
+- D1-010 Referee overhead: Linux sandbox 4 ms (slowest 0.179 s vs internal 0.175 s); B1's Mac 34 ms.
+  Platform-dependent, so HARD_MARGIN = 0.095 stays (covers ~145 ms of overhead incl. tolerance).
+- D1-011 NMP default R: Heinz (1999, CPW "Depth Reduction R"): R=2 below depth 7, R=3 above; fixed R=3
+  is aggressive at our depths. NMP lands with NMP_BASE = 2, then A/B NMP_BASE=3 vs 2 by option.
+- Known gap for Phase 4b: qsearch stands pat on a position whose game already ended by variant rules
+  (atomic king explosion, king of the hill), so 4b must add the is_variant_end() check to qsearch too.
