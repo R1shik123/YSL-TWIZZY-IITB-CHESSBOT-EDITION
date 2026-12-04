@@ -1,0 +1,58 @@
+# Node-limited self-play data on GitHub Actions (private repo: uses the account's Actions minutes).
+# Runs only when started by hand: Actions tab -> datagen -> Run workflow, or
+#   gh workflow run datagen.yml -f shards=10 -f games=400 -f nodes=3000 -f seed=1000
+# Fetch the PGNs: gh run download <run id> -D data/actions/   (one artifact per shard)
+# Each shard is a 2-vCPU runner playing `games` games with tools/datagen.py (one game per opening of the
+# randomised book, so shards with different seeds give different games). Node limits make results
+# independent of runner speed. Budget: ~400 games at 3000 nodes take ~20 runner-minutes (A2 estimate).
+name: datagen
+on:
+  workflow_dispatch:
+    inputs:
+      shards: {description: "parallel jobs (1-20)", default: "4", required: true}
+      games: {description: "games per shard", default: "400", required: true}
+      nodes: {description: "node limit per move", default: "3000", required: true}
+      seed: {description: "base seed (shard k uses seed + k)", default: "1000", required: true}
+      bot: {description: "bot in the repo (my_bot or versions/vN.py)", default: "my_bot", required: true}
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - id: plan
+        env: {N: "${{ inputs.shards }}"}
+        run: python3 -c "import json, os; n = max(1, min(20, int(os.environ['N']))); print('shards=' + json.dumps(list(range(1, n + 1))))" >> "$GITHUB_OUTPUT"
+  gen:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    env:
+      BOT: ${{ inputs.bot }}
+      NODES: ${{ inputs.nodes }}
+      GAMES: ${{ inputs.games }}
+      SEED: ${{ inputs.seed }}
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: python -m pip install -q -r requirements.txt
+      - name: fastchess
+        run: |
+          curl -sSL --fail --retry 3 -o /tmp/fc.tar https://github.com/Disservin/fastchess/releases/download/v1.8.3-alpha/fastchess-linux-x86-64.tar
+          tar -xf /tmp/fc.tar -C /tmp
+          install -Dm755 /tmp/fastchess-linux-x86-64/fastchess tools/bin/fastchess
+      - name: generate
+        run: python tools/datagen.py gen --engine "$BOT" --nodes "$NODES" --games "$GAMES" --concurrency 2 --seed "$((SEED + SHARD))" --out "data/shard-$SHARD.pgn"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: datagen-${{ github.run_id }}-shard-${{ matrix.shard }}
+          path: data/shard-*.pgn
+          retention-days: 14
