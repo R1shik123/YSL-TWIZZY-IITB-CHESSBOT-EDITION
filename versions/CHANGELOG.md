@@ -5,3 +5,4 @@ p1-01 B: HARD_MARGIN = 0.095 s (deadline min(70%, limit - 0.095)); safety fix, n
 p1-02: mate on the move that reaches the 50-move/200-ply limit + cheap insufficient-material guard; bug fix, no SPRT. bench 609904 unchanged, 57.8k -> 59.3k nodes/s; selftest 2/2 (v2: 0/2)
 p2-02 3a: rejected A4 pawn structure (SPRT st=0.1 [0, 10]: H0, Elo -20.55 +/- 13.90, 948 games).
 p2-02 3b: rejected A5 mobility and king attack (SPRT st=0.1 [0, 10]: H0, Elo -98.12 +/- 34.87, 338 games).
+p2-02 3c: rejected A6 king shelter (SPRT st=0.1 [0, 10]: H0, Elo -54.78 +/- 22.67, 454 games).
