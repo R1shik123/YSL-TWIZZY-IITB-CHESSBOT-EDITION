@@ -70,7 +70,7 @@ RFP_DEPTH = 6
 RFP_MARGIN = 90
 RFP_IMPROVING = 40
 NMP_MIN_DEPTH = 3
-NMP_BASE = 3
+NMP_BASE = 2       # R = 2 below depth 8 (Heinz 1999: adaptive null-move R)
 NMP_DIV = 4
 LMR_MIN_DEPTH = 3
 LMR_BASE = 0.75
@@ -86,7 +86,7 @@ IIR_DEPTH = 4
 # Phase 2 feature flags: each bundle sets its flag to True when it lands (and can be A/B'd).
 USE_PVS = False
 USE_ASP = False
-USE_NMP = False
+USE_NMP = True
 USE_LMR = False
 USE_LMP = False
 USE_RFP = False
@@ -428,6 +428,7 @@ KILLERS = [[0, 0] for _ in range(MAX_PLY)]                       # two quiet cut
 HISTORY = [[[0] * 64 for _ in range(64)] for _ in (0, 1)]        # [turn][from][to] quiet-move scores
 REP = set()                  # keys of earlier game positions that can still repeat
 PATH = []                    # keys of the positions on the current search path (root first)
+STATIC = [0] * (MAX_PLY + 1)  # static eval of each node on the path ("improving" compares ply - 2)
 LMR = []                     # late-move reduction table, built by on_options_changed()
 
 
@@ -666,6 +667,28 @@ def negamax(board, depth, alpha, beta, ply, pv):
             flag = entry[2]
             if flag == EXACT or (flag == LOWER and s >= beta) or (flag == UPPER and s <= alpha):
                 return s
+
+    static = -INF if in_check else evaluate(board)
+    STATIC[ply] = static
+
+    if not pv and not in_check and STANDARD and abs(beta) < MATE_BOUND:
+        # Null-move pruning: let the opponent move twice. If a reduced search still fails high,
+        # our real move would too, so cut. Skipped right after a null move and with pawns only
+        # (zugzwang, where passing would be an advantage, is common there).
+        stack = board.move_stack
+        if (USE_NMP and depth >= NMP_MIN_DEPTH and static >= beta and stack and stack[-1]
+                and (board.knights | board.bishops | board.rooks | board.queens)
+                & board.occupied_co[board.turn]):
+            r = NMP_BASE + depth // NMP_DIV
+            board.push(chess.Move.null())
+            PATH.append(key)
+            try:
+                s = -negamax(board, depth - 1 - r, -beta, -beta + 1, ply + 1, False)
+            finally:
+                PATH.pop()
+                board.pop()
+            if s >= beta:
+                return beta if s >= MATE_BOUND else s   # don't trust a mate score from a null line
 
     a0 = alpha
     best = -INF
