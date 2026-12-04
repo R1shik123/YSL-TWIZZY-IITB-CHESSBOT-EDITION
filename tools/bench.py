@@ -16,6 +16,8 @@ import sys
 import time
 from pathlib import Path
 
+import chess
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import SCREEN_POSITIONS, chess960_board, load_bot, resolve_bot  # noqa: E402
 
@@ -28,6 +30,18 @@ SELFTEST = [
     ("mate on the 100th quiet half-move", "6k1/5ppp/8/8/8/8/8/R5K1 w - - 99 120", "a1a8"),
 ]
 
+# SEE cases from BUILD_SPEC Appendix C: (name, FEN with white to move, capture, exact SEE value).
+SEE_CASES = [
+    ("rook takes an undefended pawn", "4k3/8/8/4p3/8/8/8/4R1K1 w - - 0 1", "e1e5", 100),
+    ("rook takes a pawn defended by a pawn", "4k3/8/3p4/4p3/8/8/8/4R1K1 w - - 0 1", "e1e5", -400),
+    ("x-ray: a second rook behind recaptures", "4r1k1/8/8/4p3/8/8/4R3/4R1K1 w - - 0 1", "e2e5", 100),
+    ("pawn takes a knight defended by a pawn", "4k3/8/5p2/4n3/3P4/8/8/4K3 w - - 0 1", "d4e5", 220),
+    ("pawn takes a bishop defended by a pawn", "4k3/8/1p6/2b5/3P4/8/8/4K3 w - - 0 1", "d4c5", 230),
+    ("RxR RxR QxR, nothing left to recapture", "3r2k1/3r4/8/8/8/8/3R4/3Q2K1 w - - 0 1", "d2d7", 500),
+    ("RxR RxR, queen would then fall to the king", "3rk3/3r4/8/8/8/8/3R4/3Q2K1 w - - 0 1", "d2d7", 0),
+    ("en passant, undefended", "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", "e5d6", 100),
+]
+
 
 def selftest(path):
     """Fresh import per case; returns the number of failures."""
@@ -38,7 +52,16 @@ def selftest(path):
         ok = move.uci() == want
         fails += not ok
         print(f"  {'OK  ' if ok else 'FAIL'}  {name}: played {move.uci()}, want {want}")
-    print(f"selftest: {len(SELFTEST) - fails}/{len(SELFTEST)} passed")
+    total = len(SELFTEST)
+    bot = load_bot(path)
+    if hasattr(bot, "see"):
+        for name, fen, uci, want in SEE_CASES:
+            got = bot.see(chess960_board(fen), chess.Move.from_uci(uci))
+            ok = got == want
+            fails += not ok
+            total += 1
+            print(f"  {'OK  ' if ok else 'FAIL'}  SEE {name}: {got}, want {want}")
+    print(f"selftest: {total - fails}/{total} passed")
     return fails
 
 
