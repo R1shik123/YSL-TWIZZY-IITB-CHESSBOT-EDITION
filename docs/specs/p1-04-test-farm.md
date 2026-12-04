@@ -1,7 +1,7 @@
 # p1-04 Test farm: Linux Codespaces + distributed SPRT + calibration (B1, ~8 hours)
 
 Owner: B1. Evidence and reasoning: docs/TESTING_RESEARCH.md (read it first, 5 minutes).
-Goal: 10-20x more trustworthy games per hour than the Mac alone, without making tests less
+Goal: 20-50x more trustworthy games per hour than the Mac alone, without making tests less
 realistic. Let the running NMP SPRT finish on the Mac; build this alongside (light CPU only).
 
 ## T0 Prerequisites (ask the user, they take 2 minutes)
@@ -54,6 +54,28 @@ burns 32 an hour). Record core-hours used in versions/CHANGELOG.md lines.
 - Must-have checks: (a) a farm run vs a single-machine fastchess run of the same test agree within
   noise; (b) killing the coordinator and `--resume` continues without losing pair counts.
 
+## T2b GitHub Actions workers (the repo is PUBLIC for this experiment: standard runners are free
+and unlimited, Linux runners have 4 vCPU / 16 GB, 20 concurrent jobs on the account, 6 h per job)
+- `.github/workflows/farm-batch.yml`: trigger `workflow_dispatch` ONLY; `permissions: contents: read`;
+  no secrets (public checkout needs none). Inputs: `ref` (exact commit SHA under test), `a`, `b`,
+  `a_opts`, `b_opts`, `mode` (st|nodes), `value`, `pairs` (per shard), `shards` (<= 16),
+  `start` (first opening index). Matrix `shard: fromJSON(...)`, `max-parallel: 16`,
+  `fail-fast: false`, `timeout-minutes: 90`. Steps: checkout `ref`; setup-python 3.11 with pip
+  cache; cache tools/bin (fastchess, stockfish) keyed by version; then `tools/sprt.py --no-sprt`
+  on openings `start + shard * pairs` .. (disjoint); write `results.json` (Ptnml counts, W/D/L,
+  games, slowest move, runner CPU model, bench nodes/s); `upload-artifact` with
+  `retention-days: 1`. Never upload PGNs or code; results only.
+- Per runner: timed concurrency 2 (4 vCPU = 2 physical cores), node-limited concurrency 4
+  (confirm with C5 on a runner).
+- `farm.py --actions`: dispatch a wave (`gh workflow run farm-batch.yml -f ...`), find its run id,
+  poll `gh run view RUN --json status,conclusion` every 60 s, `gh run download RUN -D runs/farm/...`,
+  add the shards' pair counts to the same LLR as local/codespace workers, next wave on fresh opening
+  offsets until decided; `gh run cancel` the wave in flight once decided. Size waves so a shard runs
+  15-25 min (startup is ~1 min). Expected: 16 runners x 2 timed games at st 0.1 ~ 10,000 games/h.
+- Exact code: every wave runs the same `ref`; A/B by flags on that one file, or `versions/vN.py`.
+- If the repo goes private again, Actions falls back to the 2,000-minute quota: farm.py must
+  refuse `--actions` unless `gh repo view --json visibility` says PUBLIC.
+
 ## T4 Calibration (about 1-1.5 h of compute; write docs/TESTING_CALIBRATION.md, one table each)
 - C1 Parity (T1 gate).
 - C2 Draw ratio and pair distribution at st 0.1, st 0.25 and nodes 10000 (current main vs v2,
@@ -73,7 +95,8 @@ Run the p1-03 queue (rows 2-7, then the row 5/9 confirmations) on the farm: scre
 [0, 20] bounds at st 0.1 (or nodes 10000 for PVS/LMR), confirmations at 0.25 s, no adjudication.
 
 ## Must not
-Use GitHub Actions minutes (A2's datagen owns them this month). Leave a codespace running idle.
+Use more than 16 of the 20 concurrent Actions jobs (A2's datagen keeps 4). Add any secret, token or
+`pull_request`/`pull_request_target` trigger to a workflow. Leave a codespace running idle.
 Change bot.py behaviour while building the farm (flag defaults only change after an SPRT).
 
 ## Report (max 15 lines, after T3 and after T4)

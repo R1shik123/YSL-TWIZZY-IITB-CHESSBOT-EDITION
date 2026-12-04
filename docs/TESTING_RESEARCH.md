@@ -71,7 +71,9 @@ Best return for the next 8 hours, in order (B1 builds, spec p1-04):
 3. Calibration runs that decide our settings with data (draw ratio, screen vs confirm agreement,
    adjudication bias, safe concurrency).
 4. Then the Phase 2 SPRT queue moves to the farm.
-Actions stays with A2's datagen (shared minutes). OpenBench is not worth the setup time.
+UPDATE (user decision): the repo is public for this testing experiment, so standard Actions runners are
+free and unlimited with 4 vCPU / 16 GB each: the farm gets up to 16 of the 20 concurrent jobs (A2's
+datagen keeps 4). OpenBench is still not worth the setup time.
 
 Sources: Van den Bergh, Comments on Normalized Elo; The Accounting Identity; From the Draw Ratio to
 Normalized Elo (fishtest mathematics); vdbergh/pentanomial; GitHub Codespaces billing docs and

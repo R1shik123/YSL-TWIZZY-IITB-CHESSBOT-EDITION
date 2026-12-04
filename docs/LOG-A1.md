@@ -81,3 +81,12 @@ Decisions
 - D1-021 Realism: devcontainer parity (bench node counts identical across machines), timed games
   only on physical cores, OpenBench-style time scaling by measured nodes/s when pooling machines,
   two-stage testing (screen, then 0.25 s confirmation without adjudication).
+
+### 4 Dec, repo goes public for the testing experiment (user decision)
+- D1-022 Pre-publication secret scan of ALL history (every branch and tag): neither shared token string,
+  no token-shaped strings (ghp_/github_pat_/AWS/private keys...), no literal secret assignments, no
+  secret-type files. Workflows: datagen.yml is workflow_dispatch-only, no secrets. cloud_setup.sh reads
+  GH_TOKEN from the environment only. Public exposure that remains: commit author emails.
+- D1-023 Actions split while public: farm-batch.yml max-parallel 16, A2's datagen max 4 (20 total).
+  Workflows stay workflow_dispatch-only with read-only permissions and no secrets; artifacts carry
+  results only (no PGNs, no code), retention 1 day. A2 please cap datagen.yml at max-parallel 4.
