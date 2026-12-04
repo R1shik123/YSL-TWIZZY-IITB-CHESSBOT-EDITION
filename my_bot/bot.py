@@ -111,8 +111,10 @@ PAWN_HASH_MAX = 1 << 15
 _SYMBOLS = "-PNBRQK"
 _FULL = chess.BB_ALL
 _FILE_A, _FILE_H = chess.BB_FILES[0], chess.BB_FILES[7]
-_MOB_CENTER = (0, 0, 4, 6, 6, 12)
-_ATTACK_UNITS = (0, 0, 2, 2, 3, 5)
+_NA, _KA, _SQ = chess.BB_KNIGHT_ATTACKS, chess.BB_KING_ATTACKS, chess.BB_SQUARES
+_DA, _DM = chess.BB_DIAG_ATTACKS, chess.BB_DIAG_MASKS
+_RA, _RM = chess.BB_RANK_ATTACKS, chess.BB_RANK_MASKS
+_FA, _FM = chess.BB_FILE_ATTACKS, chess.BB_FILE_MASKS
 
 def _pst(pt, sq, endgame):
     """Piece-square bonus for a WHITE piece of type pt on sq (Appendix A2 formulas).
@@ -152,7 +154,10 @@ def _pst(pt, sq, endgame):
 
 def _seed_weights():
     """Seed our Appendix A weights under the canonical tracing names."""
-    weights = {"TEMPO": 10, "SHELTER_PAWN_MG": 10, "SHELTER_OPEN_MG": -15, "UNDEVELOPED_MG": -10}
+    weights = {
+        "TEMPO": 10, "SHELTER_PAWN_MG": 10, "SHELTER_OPEN_MG": -15,
+        "CASTLE_RIGHTS_MG": 10, "UNDEVELOPED_MG": -10,
+    }
     phase_seeds = (
         ("MG", (90, 320, 335, 470, 950), (-10, -10, 30, 25, 12), (5, 10, 15, 25, 40, 60), (4, 4, 2, 1)),
         ("EG", (115, 305, 325, 520, 960), (-20, -15, 50, 10, 6), (10, 20, 35, 55, 85, 130), (4, 5, 4, 2)),
@@ -184,7 +189,7 @@ def _build_eval_tables():
     """Fold material into the PSTs and bind phase weights outside the hot loop."""
     global MG_W, EG_W, MG_B, EG_B, TEMPO, _DOUBLED, _ISOLATED, _BISHOP_PAIR
     global _ROOK_OPEN, _ROOK_SEMI, _PASSED_MG, _PASSED_EG, _MOB_MG, _MOB_EG
-    global _SHELTER_PAWN, _SHELTER_OPEN, _UNDEVELOPED
+    global _SHELTER_PAWN, _SHELTER_OPEN, _CASTLE_RIGHTS, _UNDEVELOPED
 
     def table(phase):
         rows = [None]
@@ -205,7 +210,7 @@ def _build_eval_tables():
     _MOB_MG = (0, 0) + tuple(W[f"MOB_MG[{symbol}]"] for symbol in "NBRQ")
     _MOB_EG = (0, 0) + tuple(W[f"MOB_EG[{symbol}]"] for symbol in "NBRQ")
     _SHELTER_PAWN, _SHELTER_OPEN = W["SHELTER_PAWN_MG"], W["SHELTER_OPEN_MG"]
-    _UNDEVELOPED, TEMPO = W["UNDEVELOPED_MG"], W["TEMPO"]
+    _CASTLE_RIGHTS, _UNDEVELOPED, TEMPO = W["CASTLE_RIGHTS_MG"], W["UNDEVELOPED_MG"], W["TEMPO"]
     PAWN_HASH.clear()
 
 
@@ -257,30 +262,65 @@ def _pawn_terms(wp, bp):
 
 
 def _mobility(board, own, enemy_pawn_attacks, enemy_king):
-    """Score safe mobility and king-zone attacks using the occupancy attack tables."""
+    """Use a separate bit loop per piece type to keep dispatch outside the hot path."""
     occupied = board.occupied
     safe = ~(own | enemy_pawn_attacks)
-    zone = 0 if enemy_king is None else chess.BB_KING_ATTACKS[enemy_king] | chess.BB_SQUARES[enemy_king]
-    mg = eg = attackers = units = 0
-    for pt, pieces in ((2, board.knights), (3, board.bishops), (4, board.rooks), (5, board.queens)):
-        mobility = 0
-        for sq in chess.scan_forward(pieces & own):
-            if pt == 2:
-                attacks = chess.BB_KNIGHT_ATTACKS[sq]
-            else:
-                attacks = 0
-                if pt != 4:
-                    attacks = chess.BB_DIAG_ATTACKS[sq][chess.BB_DIAG_MASKS[sq] & occupied]
-                if pt != 3:
-                    attacks |= chess.BB_RANK_ATTACKS[sq][chess.BB_RANK_MASKS[sq] & occupied]
-                    attacks |= chess.BB_FILE_ATTACKS[sq][chess.BB_FILE_MASKS[sq] & occupied]
-            mobility += (attacks & safe).bit_count() - _MOB_CENTER[pt]
-            hits = attacks & zone
-            if hits:
-                attackers += 1
-                units += _ATTACK_UNITS[pt] * hits.bit_count()
-        mg += _MOB_MG[pt] * mobility
-        eg += _MOB_EG[pt] * mobility
+    zone = 0 if enemy_king is None else _KA[enemy_king] | _SQ[enemy_king]
+    attackers = units = 0
+
+    bb = board.knights & own
+    knight = -4 * bb.bit_count()
+    while bb:
+        bit = bb & -bb
+        bb ^= bit
+        attacks = _NA[bit.bit_length() - 1]
+        knight += (attacks & safe).bit_count()
+        hits = attacks & zone
+        if hits:
+            attackers += 1
+            units += 2 * hits.bit_count()
+
+    bb = board.bishops & own
+    bishop = -6 * bb.bit_count()
+    while bb:
+        bit = bb & -bb
+        bb ^= bit
+        sq = bit.bit_length() - 1
+        attacks = _DA[sq][_DM[sq] & occupied]
+        bishop += (attacks & safe).bit_count()
+        hits = attacks & zone
+        if hits:
+            attackers += 1
+            units += 2 * hits.bit_count()
+
+    bb = board.rooks & own
+    rook = -6 * bb.bit_count()
+    while bb:
+        bit = bb & -bb
+        bb ^= bit
+        sq = bit.bit_length() - 1
+        attacks = _RA[sq][_RM[sq] & occupied] | _FA[sq][_FM[sq] & occupied]
+        rook += (attacks & safe).bit_count()
+        hits = attacks & zone
+        if hits:
+            attackers += 1
+            units += 3 * hits.bit_count()
+
+    bb = board.queens & own
+    queen = -12 * bb.bit_count()
+    while bb:
+        bit = bb & -bb
+        bb ^= bit
+        sq = bit.bit_length() - 1
+        attacks = _DA[sq][_DM[sq] & occupied] | _RA[sq][_RM[sq] & occupied] | _FA[sq][_FM[sq] & occupied]
+        queen += (attacks & safe).bit_count()
+        hits = attacks & zone
+        if hits:
+            attackers += 1
+            units += 5 * hits.bit_count()
+
+    mg = _MOB_MG[2] * knight + _MOB_MG[3] * bishop + _MOB_MG[4] * rook + _MOB_MG[5] * queen
+    eg = _MOB_EG[2] * knight + _MOB_EG[3] * bishop + _MOB_EG[4] * rook + _MOB_EG[5] * queen
     if attackers >= 2:
         mg += min(500, units * units // 4)
     return mg, eg
@@ -324,8 +364,12 @@ def _mop_up(strong, lone):
     return 400 + 22 * edge - 14 * chess.square_distance(strong, lone)
 
 
-def _endgame(board, score, white, black, wk, bk):
+def _endgame(board, score, white, black):
     """Suppress unwinnable advantages, encourage mate and fade near a rule draw."""
+    clock = board.halfmove_clock
+    if clock <= 20 and board.pawns & white and board.pawns & black:
+        return score
+    wk, bk = board.king(chess.WHITE), board.king(chess.BLACK)
     if score and not _can_win(board, white if score > 0 else black):
         score = 0
     if wk is not None and bk is not None:
@@ -334,8 +378,8 @@ def _endgame(board, score, white, black, wk, bk):
             score += _mop_up(wk, bk)
         if white == chess.BB_SQUARES[wk] and black & majors:
             score -= _mop_up(bk, wk)
-    if board.halfmove_clock > 20:
-        s = score * (120 - board.halfmove_clock)
+    if clock > 20:
+        s = score * (120 - clock)
         score = s // 100 if s >= 0 else -(-s // 100)
     return score
 
@@ -398,6 +442,9 @@ def evaluate(board):
                 eg += we - be
             if USE_EVAL_A6:
                 mg += _shelter(chess.WHITE, wk, wp) - _shelter(chess.BLACK, bk, bp)
+                rights = board.clean_castling_rights()
+                mg += _CASTLE_RIGHTS * ((rights & chess.BB_RANK_1).bit_count()
+                                        - (rights & chess.BB_RANK_8).bit_count())
 
     phase = (board.knights.bit_count() + board.bishops.bit_count()
              + 2 * board.rooks.bit_count() + 4 * board.queens.bit_count())
@@ -406,7 +453,7 @@ def evaluate(board):
     s = mg * phase + eg * (24 - phase)
     score = s // 24 if s >= 0 else -(-s // 24)  # round toward zero so mirrored positions score exactly opposite
     if USE_EVAL_A8:
-        score = _endgame(board, score, occ_w, occ_b, board.king(chess.WHITE), board.king(chess.BLACK))
+        score = _endgame(board, score, occ_w, occ_b)
     return (score if board.turn == chess.WHITE else -score) + TEMPO
 
 

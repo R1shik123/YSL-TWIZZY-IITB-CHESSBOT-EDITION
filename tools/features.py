@@ -71,7 +71,7 @@ PAIRED.update(
     (f"passed_{rank}", (mg, eg))
     for rank, (mg, eg) in enumerate(zip((5, 10, 15, 25, 40, 60), (10, 20, 35, 55, 85, 130)), 1)
 )
-MG_ONLY = {"shield": 10, "king_open_file": -15, "development": -10}
+MG_ONLY = {"shield": 10, "king_open_file": -15, "castle_rights": 10, "development": -10}
 
 
 def weight_name(term, phase):
@@ -176,6 +176,9 @@ def _components(board, sections):
             mop_up += sign * (400 + 22 * center_distance(enemy_king)
                               - 14 * chess.square_distance(king, enemy_king))
 
+    if shelter:
+        rights = board.clean_castling_rights()
+        counts["castle_rights"] = (rights & chess.BB_RANK_1).bit_count() - (rights & chess.BB_RANK_8).bit_count()
     mg = {MG_NAMES[name]: n for name, n in counts.items() if n}
     eg = {EG_NAMES[name]: n for name, n in counts.items() if n and name in EG_NAMES}
     fade = 120 - board.halfmove_clock if endgame and board.halfmove_clock > 20 else 100
