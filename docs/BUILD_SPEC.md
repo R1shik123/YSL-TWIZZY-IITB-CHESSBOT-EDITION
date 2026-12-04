@@ -30,7 +30,10 @@ Engineering rules:
 - Do NOT edit `core/`, kit files or existing `tools/` (bug fixes excepted: report them).
 - Do NOT submit anything to the competition form. The team submits by hand.
 
-The loop for every feature bundle (B = the bundle id, N = next version number):
+Two builders now share bot.py: follow the git workflow and section ownership in docs/PLAN.md
+(branches, baseline from origin/main, node-limited screening, time confirmation). Inside it, the
+loop for every feature bundle is (B = bundle id, N = next version number; versions/vN.py only
+for milestones):
 1. `cp my_bot/bot.py versions/vN.py` (snapshot of the current best), commit it.
 2. Implement the bundle exactly as specified.
 3. `python tools/check_bot.py` must end with `0 FAIL`. Fix, never weaken a check.
@@ -146,6 +149,21 @@ search was interrupted.
   plus 7 FENs), `bench_search(depth=5)` each from a fresh import, print total nodes, total time,
   nodes/s. `--depth N` option. This is the speed and determinism check.
 
+### 1.9 Test and tuning hooks (part of Phase 1)
+- `NODE_LIMIT = None` (module global). When it is an int, the search raises OutOfTime as soon as
+  NODES >= NODE_LIMIT (checked where the clock is checked). The arena never sets it.
+- Every search constant is a module-level UPPERCASE int/float/bool (margins, reductions, flags like
+  `USE_NMP = True`). tools/uci_bot.py exposes these as UCI options for A/B tests and SPSA.
+  Anything derived from them at import (the LMR table) is rebuilt by `on_options_changed()`.
+  Use exactly these names (tools/spsa_params.example.json relies on them): RFP_DEPTH = 6,
+  RFP_MARGIN = 90, RFP_IMPROVING = 40, NMP_MIN_DEPTH = 3, NMP_BASE = 3, NMP_DIV = 4,
+  LMR_MIN_DEPTH = 3, LMR_BASE = 0.75, LMR_DIV = 2.25, LMP_DEPTH = 4, LMP_BASE = 3, FUT_DEPTH = 3,
+  FUT_MARGIN = 120, DELTA_MARGIN = 200, ASP_WINDOW = 40, IIR_DEPTH = 4, CONTEMPT = 10, plus
+  USE_<FEATURE> booleans for every Phase 2 bundle (USE_PVS, USE_ASP, USE_NMP, USE_LMR, USE_LMP,
+  USE_RFP, USE_FUT, USE_SEE, USE_IIR). Appendix B's literal numbers are these constants' defaults.
+- Section banners from docs/PLAN.md: CONSTANTS: SEARCH, CONSTANTS: EVAL, EVALUATION, SEARCH,
+  ENTRY POINT. From v2 on, EVALUATION and CONSTANTS: EVAL belong to B2.
+
 ### Phase 1 gate
 - check_bot 0 FAIL; mirror symmetry OK; the tactics probes (mate in one both colours, free queen,
   promote, mate not stalemate, refuse rook-for-pawn, fork) all pass at 0.25 s.
@@ -169,7 +187,7 @@ Each bundle is in Appendix B, lines marked with its id. Order matters: earlier b
 After 2f: confirm the whole phase with `python tools/sprt.py --b versions/v2.py --st 0.25 --elo1 20`
 (must accept H1), then report.
 
-## Phase 3: evaluation (one bundle at a time)
+## Phase 3: evaluation (lane P2, builder B2; one bundle at a time)
 
 Appendix A, sections A4-A8. Each term is a bundle, in this order: 3a pawn structure + passed
 pawns, 3b mobility + king attack, 3c king shelter, 3d bishop pair + rooks on files + development,

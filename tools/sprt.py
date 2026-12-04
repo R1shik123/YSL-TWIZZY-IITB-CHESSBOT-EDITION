@@ -7,6 +7,15 @@ Sequential tests with fastchess: the match stops as soon as the result is clear.
   python tools/sprt.py --b level2 --games 200 --no-sprt    # fixed-length match, no early stop
   python tools/sprt.py --b versions/v3.py --st 1.0         # finals time limit
   python tools/sprt.py --b stockfish1500 --games 100 --no-sprt   # real Stockfish (Elo-limited), half our time
+  python tools/sprt.py --b my_bot --a-opt USE_NMP=1 --b-opt USE_NMP=0  # A/B a feature flag, same file
+  python tools/sprt.py --b versions/v3.py --nodes 3000 --adjudicate    # fast screen: node-limited, all cores
+
+Node-limited games (--nodes N, needs NODE_LIMIT support in the bot) don't depend on CPU speed
+or load, so they can use every hyperthread (and any cloud machine) and stay comparable.
+Use them to screen evaluation and pruning ideas fast; confirm with --st 0.25 before merging,
+because time-based play is what the arena measures. --adjudicate ends decided or dead games
+early (resign at 600 cp for 4 moves both ways, draw after move 40 within 15 cp for 10 moves):
+for screening only, never for final confirmation (it hides conversion and endgame bugs).
 
 Why: tools/match.py plays a fixed number of games. An SPRT (sequential probability
 ratio test) reads the result after every game pair and stops when it can accept
@@ -65,7 +74,7 @@ STOCKFISH = {"stockfish-skill0": {"Skill Level": 0}, "stockfish1320": {"UCI_Limi
              "stockfish2800": {"UCI_LimitStrength": "true", "UCI_Elo": 2800}}
 
 
-def engine_args(spec, name, st):
+def engine_args(spec, name, st, nodes=None, opts=()):
     """fastchess -engine options for a Python bot (via uci_bot.py) or an Elo-limited Stockfish."""
     if spec in STOCKFISH:
         sf = os.environ.get("STOCKFISH_PATH") or shutil.which("stockfish") or "/usr/games/stockfish"
@@ -73,8 +82,11 @@ def engine_args(spec, name, st):
             sys.exit("Stockfish not found: install it (apt/brew) or set STOCKFISH_PATH")
         opts = [f"option.{k}={v}" for k, v in {"Threads": 1, "Hash": 16, **STOCKFISH[spec]}.items()]
         # the kit's practice wrappers give Stockfish half the time limit; do the same
-        return ["-engine", f"cmd={sf}", f"name={name}", f"st={st * 0.5}", *opts]
-    return ["-engine", f"cmd={sys.executable}", f"args={ADAPTER} {spec}", f"name={name}", f"st={st}"]
+        limit = [f"nodes={nodes}"] if nodes else [f"st={st * 0.5}"]
+        return ["-engine", f"cmd={sf}", f"name={name}", *limit, *opts]
+    limit = [f"nodes={nodes}"] if nodes else [f"st={st}"]
+    return ["-engine", f"cmd={sys.executable}", f"args={ADAPTER} {spec}", f"name={name}", *limit,
+            *[f"option.{o}" for o in opts]]
 
 
 def label(spec):
@@ -101,19 +113,27 @@ def main():
     ap.add_argument("--affinity", action="store_true", help="pin engines to cores (steadier timing)")
     ap.add_argument("--fastchess", help="path to the fastchess binary")
     ap.add_argument("--verbose", action="store_true", help="also print every game start/finish line")
+    ap.add_argument("--a-opt", action="append", default=[], metavar="NAME=VALUE",
+                    help="set a bot constant for engine A (repeatable), e.g. USE_NMP=0")
+    ap.add_argument("--b-opt", action="append", default=[], metavar="NAME=VALUE")
+    ap.add_argument("--nodes", type=int, help="node-limited games (bot needs NODE_LIMIT) instead of --st")
+    ap.add_argument("--adjudicate", action="store_true", help="resign/draw adjudication (screening only)")
     args = ap.parse_args()
 
     fc = find_fastchess(args.fastchess)
     ensure_book()
     seed = args.seed if args.seed is not None else random.randrange(1, 10 ** 6)
     a, b = label(args.a), label(args.b)
-    if a == b:
+    if a == b and not (args.a_opt or args.b_opt):
         a, b = a + "-A", b + "-B"
     runs = KIT / "runs"
     runs.mkdir(exist_ok=True)
     stem = runs / f"sprt-{a}-vs-{b}-{dt.datetime.now():%Y%m%d-%H%M%S}"
 
-    cmd = [fc, *engine_args(args.a, a, args.st), *engine_args(args.b, b, args.st),
+    if args.a == args.b and (args.a_opt or args.b_opt):
+        a, b = f"{a}[{','.join(args.a_opt) or 'default'}]", f"{b}[{','.join(args.b_opt) or 'default'}]"
+    cmd = [fc, *engine_args(args.a, a, args.st, args.nodes, args.a_opt),
+           *engine_args(args.b, b, args.st, args.nodes, args.b_opt),
            "-each", "proto=uci", f"timemargin={args.margin_ms}",
            "-variant", "fischerandom",
            "-openings", f"file={BOOK}", "format=epd", "order=random", "-srand", str(seed),
@@ -130,9 +150,13 @@ def main():
                 f"beta={args.beta}", "model=normalized"]
     if args.affinity:
         cmd += ["-use-affinity"]
+    if args.adjudicate:
+        cmd += ["-resign", "movecount=4", "score=600", "twosided=true",
+                "-draw", "movenumber=40", "movecount=10", "score=15"]
 
     test = "fixed match" if args.no_sprt else f"SPRT [{args.elo0}, {args.elo1}] alpha={args.alpha} beta={args.beta}"
-    print(f"{a} vs {b}: {test}, st={args.st}s (+{args.margin_ms} ms), up to {args.games} games, "
+    pace = f"nodes={args.nodes}" if args.nodes else f"st={args.st}s (+{args.margin_ms} ms)"
+    print(f"{a} vs {b}: {test}, {pace}, up to {args.games} games, "
           f"concurrency {args.concurrency}, seed {seed}\nPGN: {stem}.pgn\n", flush=True)
     proc = subprocess.Popen(cmd, cwd=KIT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     for line in proc.stdout:          # drop the per-game chatter unless --verbose: summaries stay

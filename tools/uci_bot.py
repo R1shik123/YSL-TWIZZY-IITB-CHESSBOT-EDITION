@@ -13,7 +13,17 @@ get_move(board, N / 1000), and the bot's own prints go to stderr so they can nev
 corrupt the protocol. A crash or a non-move answer is sent as `bestmove 0000`,
 which the tournament manager scores as a loss, like the arena would.
 
-Used by tools/sprt.py. Local tooling only: never submitted.
+Tuning and fast tests:
+  * Every module-level UPPERCASE int/float/bool in the bot (search margins, feature flags,
+    eval weights) is announced as a UCI option and can be set with `setoption name X value Y`
+    (fastchess: `option.X=Y`). If the bot defines on_options_changed(), it is called after a
+    change so derived tables can be rebuilt. This is how tools/spsa.py and A/B tests of a
+    feature flag work without copying files.
+  * `go nodes N` sets the bot's NODE_LIMIT = N (if it has one) and gives it a generous time
+    limit: node-limited games do not depend on CPU speed or load, so they can run on every
+    hyperthread and on any cloud machine and still compare versions fairly.
+
+Used by tools/sprt.py, tools/spsa.py, tools/datagen.py. Local tooling only: never submitted.
 """
 
 import importlib.util
@@ -51,6 +61,23 @@ def load(path):
     return module
 
 
+def tunables(bot):
+    """Module-level UPPERCASE ints/floats/bools: the knobs a tuner or an A/B test may turn."""
+    out = {}
+    for name, value in vars(bot).items():
+        if name.isupper() and not name.startswith("_") and type(value) in (int, float, bool):
+            out[name] = value
+    return out
+
+
+def parse_value(old, text):
+    if type(old) is bool:
+        return text.strip().lower() in ("1", "true", "yes", "on")
+    if type(old) is int:
+        return int(round(float(text)))
+    return float(text)
+
+
 def main():
     if len(sys.argv) < 2:
         sys.exit("usage: uci_bot.py BOT")
@@ -71,6 +98,16 @@ def main():
 
     bot = load(path)
     start_fen, moves = chess.STARTING_FEN, []
+    options = {}                                   # survive the per-game reload
+
+    def apply_options(module):
+        known = tunables(module)
+        for name, text in options.items():
+            if name in known:
+                setattr(module, name, parse_value(known[name], text))
+        hook = getattr(module, "on_options_changed", None)
+        if options and callable(hook):
+            hook()
 
     for raw in sys.stdin:
         tokens = raw.split()
@@ -81,11 +118,19 @@ def main():
             send(f"id name {name}")
             send("id author YSL TWIZZY")
             send("option name UCI_Chess960 type check default true")
+            for name, value in tunables(bot).items():
+                send(f"option name {name} type string default {value}")
             send("uciok")
         elif cmd == "isready":
             send("readyok")
+        elif cmd == "setoption" and "name" in tokens and "value" in tokens:
+            name = " ".join(tokens[tokens.index("name") + 1:tokens.index("value")])
+            if name != "UCI_Chess960":
+                options[name] = " ".join(tokens[tokens.index("value") + 1:])
+                apply_options(bot)
         elif cmd == "ucinewgame":
             bot = load(path)                       # fresh globals, like a fresh arena process
+            apply_options(bot)
         elif cmd == "position":
             if "moves" in tokens:
                 i = tokens.index("moves")
@@ -98,7 +143,11 @@ def main():
             board = chess.Board(start_fen, chess960=True)
             for uci in moves:
                 board.push_uci(uci)
-            if "movetime" in args:
+            if hasattr(bot, "NODE_LIMIT"):
+                bot.NODE_LIMIT = int(args["nodes"]) if "nodes" in args else None
+            if "nodes" in args:
+                limit = 10.0                       # node-limited: the bot stops on NODE_LIMIT
+            elif "movetime" in args:
                 limit = int(args["movetime"]) / 1000
             elif "wtime" in args:                  # a clock instead of a fixed time: spend a slice of it
                 left = int(args["wtime" if board.turn == chess.WHITE else "btime"]) / 1000

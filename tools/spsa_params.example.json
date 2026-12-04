@@ -1,0 +1,10 @@
+{
+  "RFP_MARGIN":   {"value": 90,   "min": 40,  "max": 200, "c_end": 10,  "r_end": 0.002},
+  "NMP_DIV":      {"value": 4,    "min": 2,   "max": 8,   "c_end": 1,   "r_end": 0.002},
+  "LMR_BASE":     {"value": 0.75, "min": 0.25,"max": 1.5, "c_end": 0.1, "r_end": 0.002},
+  "LMR_DIV":      {"value": 2.25, "min": 1.5, "max": 4.0, "c_end": 0.2, "r_end": 0.002},
+  "LMP_BASE":     {"value": 3,    "min": 1,   "max": 8,   "c_end": 1,   "r_end": 0.002},
+  "FUT_MARGIN":   {"value": 120,  "min": 50,  "max": 250, "c_end": 12,  "r_end": 0.002},
+  "DELTA_MARGIN": {"value": 200,  "min": 80,  "max": 400, "c_end": 20,  "r_end": 0.002},
+  "ASP_WINDOW":   {"value": 40,   "min": 15,  "max": 100, "c_end": 6,   "r_end": 0.002}
+}

@@ -95,3 +95,19 @@ Download the fastchess binary for your OS from its releases page (v1.8.3-alpha o
 (git-ignored), or set `FASTCHESS`. It cannot play rule variants: use `match.py --variant` for those.
 SPRT reading: `H1 accepted` keeps the change, `H0 accepted` reverts it. For a big early feature, `--elo1 20`
 decides faster; later, finer changes want `--elo1 5`.
+
+## Fast screening, A/B flags and tuning (sprt.py options, spsa.py, datagen.py)
+
+```bash
+python tools/sprt.py --b runs/base.py --nodes 3000 --adjudicate          # screen on all cores
+python tools/sprt.py --b my_bot --a-opt USE_ETC=1 --b-opt USE_ETC=0      # A/B a flag in one file
+python tools/spsa.py --params tools/spsa_params.example.json --nodes 3000 --iterations 2000   # cloud
+python tools/datagen.py gen --engine my_bot --nodes 3000 --games 2000 --out data/self.pgn
+python tools/datagen.py extract data/*.pgn --out data/positions.csv
+```
+
+Node-limited games (`--nodes`, needs `NODE_LIMIT` in the bot) don't depend on CPU speed or load: use
+every hyperthread and any machine. Confirm at `--st 0.25` before merging. `--adjudicate` is for
+screening only. Every UPPERCASE int/float/bool in the bot is a UCI option (`option.NAME=VALUE`).
+`spsa.py` tunes them (fishtest-style SPSA, state saved after every batch, `--resume`).
+`datagen.py` writes fast Chess960 games with scores, then quiet positions as `fen,result,score`.
