@@ -2,6 +2,41 @@
 
 Newest entry first. Decisions are numbered D-nnn and stay valid until a later entry replaces them.
 
+## 4 Dec 2026 (Fri), evening: review of B2's p2-01, data pipeline audit
+
+B2 pushed p2-01 directly to main (73774d2 P2-0, bcda9bf + 9dbdc92 P2-1; author shows as "Codex").
+Re-run in A2's sandbox: `tune.py --check my_bot` 2000/2000 on v2; exact_eval mirror test 0 mismatches with
+A4-A8 on; `--selftest` holdout MSE 0.001297 -> 0.000003, correlation 0.971 over 240 weights; eval_bench v2
+3.97 cold / 3.75 warm us (sandbox; v1 skeleton 1.10). features.py read line by line against Appendix A: correct.
+cloud_setup.sh: token handling correct (command-local header, credential helper off, traces off). Minor: no
+fastchess Linux arm64 asset exists, so ARM boxes fail at download (build from source there).
+End-to-end test on v2: 24 games at 1000 nodes in 49 s (1 core), extract 228 positions, tune runs.
+
+Bugs found (fixed or specified)
+- Node-limited games replay identically from the same opening (A2 test: game0 == game2). 960 starts = at most
+  1920 distinct node-limited games; datagen's -repeat made both games of each pair identical. FIXED by A2 in
+  58fb392: tools/make_book.py + tools/books/chess960_r6.epd (11,520 balanced positions), default for --nodes
+  in sprt.py, spsa.py, datagen.py; datagen plays one game per opening. Time-based runs keep chess960.epd.
+- uci_bot reports mates and forced moves as `score cp 0`, which datagen turns into 0 labels. Spec: p2-02 Part 0.
+- A2 spec error: PST file-mirror tying must exclude K and R (castling squares c/g, d/f are not mirrors).
+- tune.py tunes every section even when the bot lacks it: p2-02 adds --sections.
+- data/ was not git-ignored: fixed with this commit.
+
+Decisions
+- D-008 D1 starts now on v2 (laptop 2 idle while B2 codes): 20,000 games, 3000 nodes, randomised book,
+  10 positions/game. Positions and results are kept; scores will be relabelled by the strongest version before
+  each Texel round (Ethereal: labels from a deeper search of the sampled positions).
+- D-009 Eval flags are `USE_EVAL_A4` .. `USE_EVAL_A8` (B2's tune.py convention); `bot.W` is a dict keyed by
+  features.NAMES. features.py is the reference implementation: every flag set must pass --check 2000/2000.
+- D-010 Eval bundles are SPRTed by time (st 0.1, [0, 10]), not nodes: they add cost per node (agrees D1-005).
+- D-011 Mobility uses python-chess's attack tables directly (2.1x faster than attacks_mask in A2's sandbox).
+
+Cross-lane, for A1 / B1
+- Any node-limited SPRT run before 58fb392 that went past ~1920 games counted duplicate game pairs. From
+  58fb392 on, `sprt.py --nodes` uses the 11,520-position book automatically (no flag needed).
+- p2-02 will raise evaluate's cost roughly 2-3x with all flags on (sandbox estimate 4 -> 9-12 us). Evaluate was
+  18% of search time in A1's profile, so B1's eval cache (S12) and qsearch stand-pat paths matter more.
+
 ## 4 Dec 2026 (Fri), later
 
 Checked origin: no B2 commits or p2 branch yet (B2 told to push only after acceptance). v2 is on main
@@ -34,8 +69,8 @@ Decisions
   Ethereal's linear-safety-plus-final-function method (Grant 1.4) once the linear tune works.
 
 Eval speed history (us/call, cold / warm)
-- v0 skeleton: pending (p2-01 report)
-- v2 (`58d03af`): 4.65 us/call (B1's bench, LOG-A1); eval_bench cold/warm pending
+- v1 skeleton: 1.10 / 1.03 (A2 sandbox)
+- v2 (`58d03af`): 4.65 us/call (B1's bench, LOG-A1); eval_bench 3.97 / 3.75 (A2 sandbox); B2 laptop pending
 
 Open questions
 - Organisers: may we fit our weights to Stockfish-labelled or public position sets? (user asked)

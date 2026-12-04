@@ -12,3 +12,6 @@ runs/
 # fastchess binary (download per OS, see tools/sprt.py)
 tools/bin/
 config.json
+
+# training data from tools/datagen.py (CSV is not covered by *.pgn)
+data/
