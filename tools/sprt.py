@@ -47,6 +47,9 @@ from pathlib import Path
 
 KIT = Path(__file__).resolve().parents[1]
 BOOK = KIT / "tools" / "books" / "chess960.epd"
+# Node-limited games are deterministic: the same opening and colours replay the same game. 960 starts
+# give at most 1920 distinct games, so node-limited runs use 11,520 randomised starts (make_book.py).
+NODE_BOOK = KIT / "tools" / "books" / "chess960_r6.epd"
 ADAPTER = KIT / "tools" / "uci_bot.py"
 
 
@@ -117,6 +120,7 @@ def main():
                     help="set a bot constant for engine A (repeatable), e.g. USE_NMP=0")
     ap.add_argument("--b-opt", action="append", default=[], metavar="NAME=VALUE")
     ap.add_argument("--nodes", type=int, help="node-limited games (bot needs NODE_LIMIT) instead of --st")
+    ap.add_argument("--book", help="EPD openings (default: chess960_r6.epd with --nodes, else chess960.epd)")
     ap.add_argument("--adjudicate", action="store_true", help="resign/draw adjudication (screening only)")
     args = ap.parse_args()
 
@@ -136,7 +140,7 @@ def main():
            *engine_args(args.b, b, args.st, args.nodes, args.b_opt),
            "-each", "proto=uci", f"timemargin={args.margin_ms}",
            "-variant", "fischerandom",
-           "-openings", f"file={BOOK}", "format=epd", "order=random", "-srand", str(seed),
+           "-openings", f"file={args.book or (NODE_BOOK if args.nodes else BOOK)}", "format=epd", "order=random", "-srand", str(seed),
            "-rounds", str(max(1, args.games // 2)), "-repeat",
            "-concurrency", str(args.concurrency),
            "-maxmoves", "100",

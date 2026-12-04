@@ -35,7 +35,7 @@ import chess.pgn
 
 KIT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(KIT / "tools"))
-from sprt import BOOK, engine_args, ensure_book, find_fastchess   # noqa: E402
+from sprt import NODE_BOOK, engine_args, ensure_book, find_fastchess   # noqa: E402
 
 SCORE = re.compile(r"^\s*([+-]?)(M?)(\d+(?:\.\d+)?)/\d+")
 
@@ -53,9 +53,10 @@ def gen(args):
     else:
         engines = engine_args(args.engine, "A", 0.25, args.nodes) + engine_args(args.engine, "B", 0.25, args.nodes)
     cmd = [fc, *engines, "-each", "proto=uci", "-variant", "fischerandom",
-           "-openings", f"file={BOOK}", "format=epd", "order=random",
+           "-openings", f"file={args.book or NODE_BOOK}", "format=epd", "order=random",
            "-srand", str(args.seed or random.randrange(1, 10 ** 9)),
-           "-rounds", str(max(1, args.games // 2)), "-repeat", "-concurrency", str(args.concurrency),
+           "-rounds", str(max(1, args.games)), "-games", "1",   # self-play: a colour-swapped pair would be the same game
+           "-concurrency", str(args.concurrency),
            "-maxmoves", "100", "-recover", "-config", f"outname={out}.fc.json",
            "-resign", "movecount=4", "score=800", "twosided=true",
            "-draw", "movenumber=40", "movecount=10", "score=10",
@@ -127,6 +128,7 @@ def main():
     g.add_argument("--concurrency", type=int, default=os.cpu_count() or 1)
     g.add_argument("--out", required=True)
     g.add_argument("--seed", type=int)
+    g.add_argument("--book", help="EPD openings (default tools/books/chess960_r6.epd; bigger: make_book.py)")
     g.add_argument("--fastchess")
     e = sub.add_parser("extract")
     e.add_argument("pgn", nargs="+")

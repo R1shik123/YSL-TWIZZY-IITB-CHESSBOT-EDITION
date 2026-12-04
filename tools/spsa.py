@@ -36,7 +36,7 @@ from pathlib import Path
 
 KIT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(KIT / "tools"))
-from sprt import BOOK, engine_args, ensure_book, find_fastchess   # noqa: E402
+from sprt import NODE_BOOK as BOOK, engine_args, ensure_book, find_fastchess   # noqa: E402  (node-limited: randomised book)
 
 ALPHA, GAMMA = 0.602, 0.101
 
