@@ -75,6 +75,8 @@ STOCKFISH = {"stockfish-skill0": {"Skill Level": 0}, "stockfish1320": {"UCI_Limi
              "stockfish1500": {"UCI_LimitStrength": "true", "UCI_Elo": 1500},
              "stockfish2100": {"UCI_LimitStrength": "true", "UCI_Elo": 2100},
              "stockfish2800": {"UCI_LimitStrength": "true", "UCI_Elo": 2800}}
+# p1-14 Elo ladder: any stockfishNNNN in Stockfish's UCI_Elo range (1320-3190), 100-point steps
+STOCKFISH.update({f"stockfish{e}": {"UCI_LimitStrength": "true", "UCI_Elo": e} for e in range(1400, 3200, 100)})
 
 
 DOCKER_RUN = "run -i --rm --cpus=1 --memory=256m --network=none -e UCI_MEMLOG=runs/docker-mem.log"
