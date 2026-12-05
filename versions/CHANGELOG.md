@@ -9,3 +9,7 @@ p2-02 3c: rejected A6 king shelter (SPRT st=0.1 [0, 10]: H0, Elo -54.78 +/- 22.6
 p2-02 3d: rejected A7 bishop pair, rook files and development (SPRT st=0.1 [0, 10]: H0, Elo -41.97 +/- 20.47, 574 games).
 p2-02 3e: rejected A8 endgame rules (SPRT st=0.1 [0, 10]: H0, Elo -15.17 +/- 14.52, 1558 games).
 rejected row 1 2b null move (USE_NMP=False, code kept behind the flag): SPRT st=0.25 vs main H0, Elo -28 +/- 28, 434 games (+156 =87 -191); both engines had 11-12 time losses
+p1-06 screens (nps-scaled 10000 nodes, no adjudication, [0, 20], Actions; A/A exact): NMP H1 Elo +11.7 +/- 9.0 (3072 games); RFP H1 +67.9 +/- 11.0 (2880); FUT H1 +49.0 +/- 10.6 (2848) -> USE_NMP/USE_RFP/USE_FUT default True, bench 260911
+rejected LMP: H0 -386 +/- 96 (128 games); conservative LMP_DEPTH=2 LMP_BASE=5 H0 -255 +/- 74 (128); suspected bug (WAC 10000 nodes 97/300 vs 157/300 without, same mean depth). Row 2 bundle RFP+FUT+LMP H0 -187 (LMP's loss)
+rejected PVS (code kept behind the flag): H0 Elo -13.8 +/- 10.6 (2848 games)
+v3 = v2 + NMP + RFP + FUT: confirmed st 0.25 timed on Actions vs versions/v2.py [0, 20]: H1 Elo +12.8 +/- 7.9, nElo +14.3, 5952 games, 0 time losses, slowest move 0.211 s
