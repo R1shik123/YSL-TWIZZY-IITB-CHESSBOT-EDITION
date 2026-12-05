@@ -22,3 +22,11 @@ Do not tune flags; do not tune anything an SPRT is testing at the same time.
 
 ## Report (max 6 lines)
 pairs played, final theta vs start, confirmation SPRT line.
+
+## UPDATE 6 Dec (docs/research/LEARNING_LOOP_METHODS.md, five papers)
+- Each game PAIR draws its own +/-1 perturbation vector (not one per wave); the coordinator sums
+  result * delta_i / (2 c_i) over every pair of the wave, then updates theta (Kocsis: q = 1, r = max).
+- Half the pairs: theta+ vs theta-. Other half: theta+ and theta- each vs the same pool opponent
+  (Stockfish 1400-2000, versions/v3.py, v4.py) on the same opening and colour (common random numbers).
+- Starts 0-719 for tuning; 720-959 reserved for the confirmation SPRT and the ladder.
+- Per-parameter c_i = one meaningful step; a_k = a/(A+k)^0.602, c_k = c/k^0.101 (Spall).

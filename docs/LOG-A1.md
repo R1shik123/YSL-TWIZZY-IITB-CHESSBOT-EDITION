@@ -275,3 +275,12 @@ Decisions
   docs/SPEED_PLAN.md: evaluate() stays full accuracy; evaluate_lazy(board, alpha, beta) -> (score, exact)
   only at qsearch stand-pat; only exact values go into the TT slot or any cache; negamax always uses
   full evals; a debug assert checks every TT-read eval against a fresh evaluate().
+
+### 6 Dec, five full papers on self-play learning (docs/research/LEARNING_LOOP_METHODS.md)
+- D1-058 SPSA: one pair per perturbation, CRN + antithetic pairs, Spall gains, per-parameter scales,
+  half the pairs vs a pool, tuning starts 0-719 / confirmation 720-959. Oracle v2 as stage-1 objective
+  for search parameters if it validates (Kocsis: move-score objective beat game results in LOA).
+- D1-059 Texel round 2 (A2 runs it, B2 is away until Monday): TreeStrap-style sampling from search trees,
+  deeper-search labels (Stockfish depth 12), regularise to current weights, mixed sources with holdouts.
+- D1-060 No opening books or endgame tables (banned); general principles live in the eval. The reddit
+  960 evaluations may be used only offline (a test of our evaluation of the 960 starts), never stored.
