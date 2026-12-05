@@ -284,3 +284,13 @@ Decisions
   deeper-search labels (Stockfish depth 12), regularise to current weights, mixed sources with holdouts.
 - D1-060 No opening books or endgame tables (banned); general principles live in the eval. The reddit
   960 evaluations may be used only offline (a test of our evaluation of the 960 starts), never stored.
+
+### 6 Dec, start-split bias found; data organisation; Elo plan
+- D1-061 Chess960 numbering is structured (knights vary slowest): 720-959 holds only 15 of 28 knight
+  placements. Seeded random split instead: tools/books/starts_tune.txt (720) / starts_holdout.txt (240,
+  all 28 knight placements, all king files). SPSA samples starts randomly from the tune file.
+- D1-062 Data organisation (docs/DATA_ORGANISATION.md): YslCommit/YslSource/YslRun/... PGN tags, orphan
+  `data` branch with MANIFEST.csv; every Texel round reproducible from the manifest.
+- D1-063 docs/ELO_PLAN.md: six tracks with owners, gains and gates; ladder targets +80 / +180 / +220.
+- Research status: Bayesian optimisation paper 1 of 5 read in full (Chen et al. 2018, AlphaGo);
+  remaining 14 papers (BO 4, CMA-ES 5, others 5) continue next.
