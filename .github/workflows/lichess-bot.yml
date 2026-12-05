@@ -1,0 +1,51 @@
+# Lichess sparring bot (p1-15): our bot plays Chess960 on lichess.org as BOT YSL_TWIZZY, each game in its own
+# container under the arena's rules (tools/lichess/engine.sh), fixed time per move. Started only by hand.
+# The token comes from the LICHESS_TOKEN secret into lichess-bot's environment; it is never printed and
+# nothing is uploaded: results are only in the log, and the games are fetched later with tools/lichess_games.py.
+# One instance at a time (lichess allows one bot connection per account).
+name: lichess-bot
+run-name: "lichess-bot ${{ inputs.seconds }} s/move, ${{ inputs.hours }} h"
+on:
+  workflow_dispatch:
+    inputs:
+      seconds: {description: "fixed seconds per move: 0.25 (Round 1), 0.5 (Round 2), 1.0 (finals)", default: "0.25", required: true}
+      hours: {description: "hours to play (at most 5.8)", default: "5.8", required: true}
+permissions:
+  contents: read
+concurrency:
+  group: lichess-bot
+  cancel-in-progress: false
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: arena image (python 3.11 + requirements, like p1-12)
+        run: |
+          printf 'FROM python:3.11-slim\nCOPY requirements.txt /tmp/\nRUN pip install -q --no-cache-dir -r /tmp/requirements.txt\n' > arena.Dockerfile
+          docker build -q -t ysl-arena -f arena.Dockerfile .
+          rm arena.Dockerfile
+      - name: lichess-bot (pinned)
+        run: |
+          git clone -q https://github.com/lichess-bot-devs/lichess-bot.git "$RUNNER_TEMP/lichess-bot"
+          git -C "$RUNNER_TEMP/lichess-bot" checkout -q a31b965a8eda79f3a8ec76b49ef9349fbf6c63bd
+          python -m pip install -q -r "$RUNNER_TEMP/lichess-bot/requirements.txt"
+          python tools/lichess/make_config.py "$RUNNER_TEMP/lichess-bot"
+      - name: play
+        env:
+          LICHESS_BOT_TOKEN: ${{ secrets.LICHESS_TOKEN }}
+          UCI_FIXED_TIME: ${{ inputs.seconds }}
+          HOURS: ${{ inputs.hours }}
+        run: |
+          [[ "$UCI_FIXED_TIME" =~ ^(0\.25|0\.5|1\.0)$ ]] || { echo "seconds must be 0.25, 0.5 or 1.0"; exit 1; }
+          [[ "$HOURS" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "bad hours"; exit 1; }
+          secs=$(python -c "import os; print(int(min(5.8, float(os.environ['HOURS'])) * 3600))")
+          cd "$RUNNER_TEMP/lichess-bot"
+          # SIGINT at the end: with quit_after_all_games_finish the running game is played out first
+          timeout -s INT -k 900 "$secs" python lichess-bot.py || true
