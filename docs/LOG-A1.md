@@ -163,3 +163,16 @@ Decisions
   runner. Apply BETWEEN tests (after LMR+IIR), never inside one SPRT; tag CHANGELOG lines with the
   protocol ("ts1" = old, "ts2" = scaled margin). Results so far (v3 +12.8, RFP -33.7) are valid but
   measured at a shallower average budget; the RFP ablation under ts2 re-checks the key one.
+
+### 5 Dec evening, ProbCut-style margin calibration (p1-11)
+- D1-041 Read Jiang & Buro (ProbCut/MPC in Crafty) in full: regression of deep vs shallow values, cut at
+  a sigma multiple; MPC gained ~+20 Elo in Crafty; null move dominates at small heights, so we borrow
+  the calibration METHOD, not ProbCut. Our data (193 game positions): sigma 94 / 103 / 114 / 131 at
+  depths 1-4; tails show RFP 90*d (-40 improving) is too aggressive at depth 1 and timid at >= 3, and
+  futility 120*d too aggressive at depth 1. New per-depth tables, razoring, threat-aware quiet ordering,
+  1-ply continuation history: p1-11, each behind a flag, timed ts2 tests.
+- Status for the user: SPSA (black box) not started: node-limited tuning proved misleading for
+  pruning, so SPSA will run timed (ts2) on the full farm once the margin tables exist (they are its
+  natural parameters). Training (A2 lane): datagen runs done on Actions, Texel round 1 and the
+  eval-bias diagnostic (p2-05) specified; nothing merged because the eval terms still need valid
+  timed tests first.
