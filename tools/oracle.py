@@ -106,7 +106,8 @@ def score(args):
     p = Path(args.bot)
     p = (KIT / p) if not p.is_absolute() else p
     path = str(p / "bot.py" if p.is_dir() else p)
-    parse = lambda items: dict(o.split("=", 1) for o in items)
+    # Accept 'A=1 B=2', 'A=1,B=2' or repeated flags alike (shells differ in how they split quoted groups).
+    parse = lambda items: dict(t.split("=", 1) for o in items for t in o.replace(",", " ").split() if "=" in t)
     a = evaluate_setting(rows, path, parse(args.opt), args.time, args.workers)
     n = len(a)
     print(f"A {args.opt or '[defaults]'}: mean loss {sum(a) / n:.2f} win% per move, "
