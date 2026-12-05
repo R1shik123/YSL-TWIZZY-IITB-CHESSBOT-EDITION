@@ -25,11 +25,12 @@ Workers file (JSON list): {"name": "mac", "kind": "local", "timed": 3, "nodes": 
 `nodes` = concurrency for node-limited games (all vCPUs).
 
 --actions adds GitHub Actions runners (.github/workflows/farm-batch.yml, only while the repo is PUBLIC):
-waves of up to 16 shards, each a 4-vCPU runner on its own opening slice; a shard scales `st` by its own
+waves of up to 32 shards (sized to the free slots, p1-10), each a 4-vCPU runner on its own opening slice; a shard scales `st` by its own
 bench nodes/s. The commit under test (--ref, default HEAD) must be pushed. Local tooling only: never submitted.
 """
 
 import argparse
+import datetime as dt
 import json
 import math
 import os
@@ -50,6 +51,9 @@ import LLRcalc  # noqa: E402  (vendored fishtest reference; imports scipy)
 REPO = "R1shik123/YSL-TWIZZY-IITB-CHESSBOT-EDITION"
 REMOTE_DIR = "/workspaces/YSL-TWIZZY-IITB-CHESSBOT-EDITION"
 BOOKS = {"timed": KIT / "tools" / "books" / "chess960.epd", "nodes": KIT / "tools" / "books" / "chess960_r6.epd"}
+ACCOUNT_JOBS = 40     # concurrent Actions jobs on the account (GitHub Pro, p1-10)
+LANE_MAX = 32         # most shards one lane takes when the other lane is idle
+OTHER_RESERVE = 4     # slots kept for each other running workflow (datagen, A3)
 HARD_MARGIN = 0.095   # the bot's arena safety margin (s); ts2 scales it with each machine's st
 PTNML = re.compile(r"Ptnml\(0-2\): \[(\d+), (\d+), (\d+), (\d+), (\d+)\]")
 GAMES = re.compile(r"Games: (\d+), Wins: (\d+), Losses: (\d+), Draws: (\d+)")
@@ -281,15 +285,38 @@ class Farm:
             self.s["nps"]["local-ref"] = int(NPS.search(out).group(2))
         return self.s["nps"]["local-ref"]
 
+    def free_slots(self, own):
+        """p1-10: shards for the next wave. Other running workflows (datagen, A3) keep OTHER_RESERVE
+        each; farm waves not dispatched by this test belong to the other lane. Both lanes testing
+        split the rest evenly; an idle other lane leaves this one up to LANE_MAX."""
+        reserved = other = 0
+        for status in ("in_progress", "queued"):
+            lst = self.gh("run", "list", "-R", REPO, "--status", status, "--limit", "50",
+                          "--json", "databaseId,workflowName")
+            for run in json.loads(lst.stdout or "[]"):
+                if run["databaseId"] in own:
+                    continue
+                if run["workflowName"] != "farm-batch":
+                    reserved += OTHER_RESERVE
+                    continue
+                jobs = self.gh("api", f"repos/{REPO}/actions/runs/{run['databaseId']}/jobs?per_page=100", "--jq",
+                               '[.jobs[] | select(.status != "completed" and (.name | startswith("shard")))] | length')
+                other += int((jobs.stdout or "0").strip() or 0)
+        avail = ACCOUNT_JOBS - reserved
+        mine = avail - other if avail - other >= avail // 2 else avail // 2
+        return max(4, min(LANE_MAX, mine)), reserved, other
+
     def work_actions(self):
         """Dispatch waves of farm-batch.yml shards until the test is decided."""
         t, cfg = self.s["test"], self.s["actions"]
-        shards = cfg["shards"]
         pairs = cfg["pairs"]
+        own = set()
         a_opt, b_opt = list(t["a_opt"]), list(t["b_opt"])
         if t["mode"] == "timed":
             value = f"{t['st']}@{self.nps_ref()}"
             mode = "st2" if t.get("ts", 1) == 2 else "st"
+            if t.get("conc", 2) != 2:
+                mode += f"x{t['conc']}"          # p1-10 C5: 3 or 4 timed games per runner
             if t["st"] < 0.2:
                 for opts in (a_opt, b_opt):
                     if not any(o.startswith("HARD_MARGIN=") for o in opts):
@@ -299,6 +326,12 @@ class Farm:
             mode = "nodes-adj" if t["adjudicate"] else "nodes"
         failures = 0
         while not self.stop.is_set():
+            if cfg["shards"]:
+                shards = cfg["shards"]
+            else:
+                shards, reserved, other = self.free_slots(own)
+                print(f"[actions] {shards} shards ({ACCOUNT_JOBS} slots - {reserved} reserved for other workflows"
+                      f" - {other} other-lane shards running)", flush=True)
             with self.lock:
                 start = self.s["next"] % self.s["book_size"] + 1
                 self.s["next"] += shards * pairs
@@ -319,7 +352,8 @@ class Farm:
                     lst = self.gh("run", "list", "-R", REPO, "--workflow", "farm-batch.yml", "--limit", "20",
                                   "--json", "databaseId,displayTitle,createdAt")
                     for run in json.loads(lst.stdout or "[]"):
-                        if run["displayTitle"] == title:
+                        created = dt.datetime.fromisoformat(run["createdAt"].replace("Z", "+00:00")).timestamp()
+                        if run["displayTitle"] == title and created >= t0 - 30:   # not an older run's twin
                             run_id = run["databaseId"]
                             break
                     if run_id:
@@ -332,6 +366,7 @@ class Farm:
                     print("[actions] dropped after 3 failed waves", flush=True)
                     return
                 continue
+            own.add(run_id)
             with self.lock:
                 self.s["actions"]["running"] = run_id
                 self.save()
@@ -470,7 +505,10 @@ def main():
     r.add_argument("--workers", default=str(HERE / "workers.json"))
     r.add_argument("--only", help="comma-separated worker names (--only '' with --actions: Actions only)")
     r.add_argument("--actions", action="store_true", help="also use GitHub Actions runners (public repo only)")
-    r.add_argument("--actions-shards", type=int, default=8, help="runners per wave (p1-07: 8 per SPRT, so B1 and B2 test at once; max 16)")
+    r.add_argument("--actions-shards", type=int, default=0,
+                   help="runners per wave (1-32); default 0 = sized to the free slots before every wave (p1-10)")
+    r.add_argument("--actions-conc", type=int, choices=(2, 3, 4), default=2,
+                   help="timed games at once per Actions runner (p1-10 C5 calibration; ts2 only)")
     r.add_argument("--actions-pairs", type=int, default=0,
                    help="pairs per shard (default: about 20 minutes of games)")
     s = sub.add_parser("resume")
@@ -504,12 +542,14 @@ def main():
             # ~20 min per shard: about 130 plies a game, 2 timed games or 4 node-limited games at once
             per_game = 130 * (args.st * 1.15 + 0.01) if args.st else 130 * args.nodes / 45000
             pairs = args.actions_pairs or max(4, int(20 * 60 * (2 if args.st else 4) / per_game / 2))
-            actions = {"shards": max(1, min(16, args.actions_shards)), "pairs": pairs}
+            if args.actions_conc != 2 and not (args.st and args.ts == 2):
+                sys.exit("--actions-conc needs --st and --ts 2")
+            actions = {"shards": max(0, min(LANE_MAX, args.actions_shards)), "pairs": pairs}
         state = {"test": {"name": args.name, "a": args.a, "b": args.b, "a_opt": args.a_opt, "b_opt": args.b_opt,
                           "mode": mode, "st": args.st, "nodes": args.nodes, "elo0": args.elo0, "elo1": args.elo1,
                           "alpha": args.alpha, "beta": args.beta, "sprt": not args.no_sprt,
                           "max_games": args.max_games, "batch_pairs": args.batch_pairs,
-                          "adjudicate": args.adjudicate, "save_pgn": args.save_pgn, "ts": args.ts, "book": args.book, "nps_ref": args.nps_ref, "ref": ref,
+                          "adjudicate": args.adjudicate, "save_pgn": args.save_pgn, "ts": args.ts, "conc": args.actions_conc, "book": args.book, "nps_ref": args.nps_ref, "ref": ref,
                           "budgets": budgets},
                  "book_size": sum(1 for line in book.open() if line.strip()),
                  "next": 0, "counts": [0] * 5, "wdl": [0, 0, 0], "workers": {}, "nps": {},

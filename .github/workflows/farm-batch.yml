@@ -17,10 +17,10 @@ on:
       b: {description: "engine B", required: true}
       a_opts: {description: "space-separated NAME=VALUE options for A", default: "", required: false}
       b_opts: {description: "space-separated NAME=VALUE options for B", default: "", required: false}
-      mode: {description: "st | st2 (st, margin scaled: ts2) | nodes | nodes-adj (node-limited with adjudication)", default: "st", required: true}
+      mode: {description: "st | st2 (margin scaled: ts2) | st2x3, st2x4 (ts2, 3 or 4 games per runner) | nodes | nodes-adj", default: "st", required: true}
       value: {description: "st: SECONDS@NPS_REF (scaled by this runner's bench nodes/s); nodes: N or NA:NB (per-engine budgets)", required: true}
       pairs: {description: "game pairs per shard", default: "60", required: true}
-      shards: {description: "parallel shards (1-16)", default: "16", required: true}
+      shards: {description: "parallel shards (1-32)", default: "16", required: true}
       start: {description: "first opening index (1-based) of shard 0", default: "1", required: true}
 permissions:
   contents: read
@@ -32,14 +32,14 @@ jobs:
     steps:
       - id: plan
         env: {N: "${{ inputs.shards }}"}
-        run: python3 -c "import json, os; n = max(1, min(16, int(os.environ['N']))); print('shards=' + json.dumps(list(range(n))))" >> "$GITHUB_OUTPUT"
+        run: python3 -c "import json, os; n = max(1, min(32, int(os.environ['N']))); print('shards=' + json.dumps(list(range(n))))" >> "$GITHUB_OUTPUT"
   shard:
     needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      max-parallel: 16
+      max-parallel: 32
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     env:
@@ -90,15 +90,16 @@ jobs:
           python tools/bench.py --quiet --depth 4 | tee bench.txt
           nps=$(sed -n 's/.* nodes, \([0-9]*\) nodes\/s.*/\1/p' bench.txt)
           case "$MODE" in
-            st|st2)
+            st|st2|st2x3|st2x4)
               [[ "$VALUE" =~ ^[0-9.]+@[0-9]+$ ]] || { echo "value must be SECONDS@NPS_REF"; exit 1; }
               st=$(python -c "import os; s, ref = os.environ['VALUE'].split('@'); print(round(float(s) * int(ref) / $nps, 4))")
-              if [ "$MODE" = st2 ]; then   # ts2: the bot's 0.095 s margin scales with st (62% search share)
+              if [ "$MODE" != st ]; then   # ts2: the bot's 0.095 s margin scales with st (62% search share)
                 margin=$(python -c "import os; s, ref = os.environ['VALUE'].split('@'); print(round(0.095 * int(ref) / $nps, 4))")
                 [[ " $A_OPTS" == *" HARD_MARGIN="* ]] || opts+=(--a-opt "HARD_MARGIN=$margin")
                 [[ " $B_OPTS" == *" HARD_MARGIN="* ]] || opts+=(--b-opt "HARD_MARGIN=$margin")
               fi
-              limit=(--st "$st"); conc=2; book=tools/books/chess960.epd ;;
+              conc=2; [[ "$MODE" == st2x* ]] && conc=${MODE#st2x}
+              limit=(--st "$st"); book=tools/books/chess960.epd ;;
             nodes|nodes-adj)
               [[ "$VALUE" =~ ^[0-9]+(:[0-9]+)?$ ]] || { echo "value must be N or NA:NB"; exit 1; }
               if [[ "$VALUE" == *:* ]]; then
