@@ -149,9 +149,10 @@ def main():
                 limit = 10.0                       # node-limited: the bot stops on NODE_LIMIT
             elif "movetime" in args:
                 limit = int(args["movetime"]) / 1000
-            elif "wtime" in args:                  # a clock instead of a fixed time: spend a slice of it
+            elif "wtime" in args:                  # a game clock (lichess): play the arena's fixed per-move time
                 left = int(args["wtime" if board.turn == chess.WHITE else "btime"]) / 1000
-                limit = max(0.05, min(1.0, left / 30))
+                fixed = float(os.environ.get("UCI_FIXED_TIME", "0.25"))
+                limit = max(0.05, min(fixed, left / 10))   # never flag: at most a tenth of what is left
             else:
                 limit = 0.25
             t0 = time.perf_counter()
