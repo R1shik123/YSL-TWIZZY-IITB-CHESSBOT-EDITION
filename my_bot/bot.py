@@ -100,6 +100,11 @@ FUT_MARGIN = 120
 DELTA_MARGIN = 200   # quiescence: skip a capture that can't lift the score to alpha even with this bonus
 ASP_WINDOW = 40
 IIR_DEPTH = 4
+# p1-11: margins calibrated on our own search (A1, ProbCut method: spread of deep minus static eval
+# over 193 positions from our games). Per depth, because that spread barely grows with depth.
+RFP_M1, RFP_M2, RFP_M3, RFP_M4, RFP_M5, RFP_M6 = 110, 130, 140, 150, 165, 180
+FUT_M1, FUT_M2, FUT_M3 = 200, 230, 300
+RAZOR_M1, RAZOR_M2 = 200, 300
 
 # Phase 2 feature flags: each bundle sets its flag to True when its SPRT accepts it (A/B via UCI).
 USE_PVS = False
@@ -112,6 +117,11 @@ USE_FUT = True
 USE_SEE = False
 USE_IIR = True
 USE_CM = False      # countermove heuristic (p1-07)
+USE_RFP_TABLE = False     # p1-11: RFP margin from RFP_M1..6, no "improving" term
+USE_FUT_TABLE = False     # p1-11: futility margin from FUT_M1..3
+USE_RAZOR = False         # p1-11: razoring at depth 1-2
+USE_THREAT_ORDER = False  # p1-11: quiet moves onto squares a cheaper enemy piece attacks go last
+USE_CONT_HIST = False     # p1-11: 1-ply continuation history in quiet ordering
 
 # Root draw guard (BUILD_SPEC 4a): when winning by at least GUARD_SCORE, don't play a move that
 # draws at once if another root move scored within GUARD_LOSS of the best.
@@ -503,11 +513,17 @@ PATH = []                    # keys of the positions on the current search path 
 ROOT_SCORES = {}             # root move -> score in the last finished iteration (draw guard)
 STATIC = [0] * (MAX_PLY + 1)  # static eval of each node on the path ("improving" compares ply - 2)
 LMR = []                     # late-move reduction table, built by on_options_changed()
+RFP_M = FUT_M = RAZOR_M = ()  # per-depth margins (index = depth), built by on_options_changed()
+# Continuation history (p1-11): CONT[(prev piece, prev to) x (piece, to)], flat, +/-16384 like HISTORY.
+CONT = [0] * (6 * 64 * 6 * 64)
 
 
 def on_options_changed():
     """Rebuild everything derived from the UPPERCASE tunables (tools/uci_bot.py calls this)."""
-    global LMR, TT_SIZE, TT_MASK, TT
+    global LMR, TT_SIZE, TT_MASK, TT, RFP_M, FUT_M, RAZOR_M
+    RFP_M = (0, RFP_M1, RFP_M2, RFP_M3, RFP_M4, RFP_M5, RFP_M6)
+    FUT_M = (0, FUT_M1, FUT_M2, FUT_M3)
+    RAZOR_M = (0, RAZOR_M1, RAZOR_M2)
     # LMR[d][m]: reduce late moves more at higher depth and later in the move list.
     LMR = [[int(LMR_BASE + math.log(d) * math.log(m) / LMR_DIV) if d and m else 0
             for m in range(64)] for d in range(64)]
@@ -623,6 +639,24 @@ def see(board, m):
     return gain[0]
 
 
+def _cont_base(board):
+    """Offset of the opponent's last move (piece, destination) in CONT, or -1 (no move, null move)."""
+    if not board.move_stack:
+        return -1
+    prev = board.move_stack[-1]
+    if not prev:
+        return -1
+    pt = board.piece_type_at(prev.to_square)
+    return ((pt - 1) * 64 + prev.to_square) * 384 if pt else -1
+
+
+def _cont_add(base, board, m, bonus):
+    """Continuation-history update with the same gravity as _hist_add."""
+    i = base + ((m.drop or board.piece_type_at(m.from_square)) - 1) * 64 + m.to_square
+    h = CONT[i]
+    CONT[i] = h + bonus - h * abs(bonus) // 16384
+
+
 def order_moves(board, moves, ply):
     """Most promising first: captures by MVV-LVA (most valuable victim, least valuable
     attacker), queen promotions, the two killer moves of this ply, the countermove of the
@@ -635,6 +669,14 @@ def order_moves(board, moves, ply):
         if prev:                       # not after a null move
             counter = COUNTER[prev.from_square][prev.to_square]
     piece_type_at = board.piece_type_at
+    cont = _cont_base(board) if USE_CONT_HIST else -1
+    threats = USE_THREAT_ORDER and STANDARD
+    if threats:
+        them = board.occupied_co[not board.turn]
+        pawns = board.pawns & them
+        minors = pawns | ((board.knights | board.bishops) & them)
+        # cheaper[pt]: enemy pieces worth less than a piece of type pt
+        cheaper = (0, 0, pawns, pawns, minors, minors | (board.rooks & them), 0)
     is_capture = board.is_capture
     scored = []
     for m in moves:
@@ -652,8 +694,22 @@ def order_moves(board, moves, ply):
             s = 1_900_000
         else:
             e = enc(m)
-            s = (1_000_000 if e == k1 else 990_000 if e == k2 else 980_000 if e == counter
-                 else hist[m.from_square][m.to_square])
+            if e == k1:
+                s = 1_000_000
+            elif e == k2:
+                s = 990_000
+            elif e == counter:
+                s = 980_000
+            else:
+                s = hist[m.from_square][m.to_square]
+                if cont >= 0 or threats:
+                    pt = m.drop or piece_type_at(m.from_square)
+                    if cont >= 0:
+                        s += CONT[cont + (pt - 1) * 64 + m.to_square]
+                    # A quiet move onto a square a cheaper enemy piece attacks usually just loses
+                    # the piece: try it after every other quiet move (one bitboard test, no SEE).
+                    if threats and cheaper[pt] and board.attackers_mask(not board.turn, m.to_square) & cheaper[pt]:
+                        s -= 100_000
         scored.append((s, m))
     scored.sort(key=itemgetter(0), reverse=True)
     return [m for _, m in scored]
@@ -806,9 +862,17 @@ def negamax(board, depth, alpha, beta, ply, pv):
     if prune_ok and abs(beta) < MATE_BOUND:
         # Reverse futility pruning: near the leaves, if the static eval beats beta by a margin
         # that grows with depth, assume the opponent can't recover and cut.
-        if (USE_RFP and depth <= RFP_DEPTH
-                and static - (RFP_MARGIN * depth - (RFP_IMPROVING if improving else 0)) >= beta):
-            return static
+        if USE_RFP and depth <= RFP_DEPTH:
+            margin = (RFP_M[depth] if USE_RFP_TABLE else
+                      RFP_MARGIN * depth - (RFP_IMPROVING if improving else 0))
+            if static - margin >= beta:
+                return static
+        # Razoring: far below alpha near the leaves, only captures can save us; if quiescence
+        # confirms the fail low, trust it.
+        if USE_RAZOR and depth <= 2 and static + RAZOR_M[depth] <= alpha:
+            s = qsearch(board, alpha, beta, ply)
+            if s <= alpha:
+                return s
         # Null-move pruning: let the opponent move twice. If a reduced search still fails high,
         # our real move would too, so cut. Skipped right after a null move and with pawns only
         # (zugzwang, where passing would be an advantage, is common there).
@@ -860,7 +924,7 @@ def negamax(board, depth, alpha, beta, ply, pv):
                     # Futility pruning: a quiet move that doesn't give check can't lift a static
                     # eval this far below alpha within the remaining depth.
                     if (USE_FUT and prune_ok and quiet and depth <= FUT_DEPTH and best > -MATE_BOUND
-                            and static + FUT_MARGIN * depth <= alpha):
+                            and static + (FUT_M[depth] if USE_FUT_TABLE else FUT_MARGIN * depth) <= alpha):
                         gives_check = board.is_check()
                         if not gives_check:
                             continue            # the finally clause pops the move
@@ -912,6 +976,12 @@ def negamax(board, depth, alpha, beta, ply, pv):
                                 _hist_add(hist, m, bonus)
                                 for q in quiets:
                                     _hist_add(hist, q, -bonus)
+                                if USE_CONT_HIST:
+                                    cb = _cont_base(board)
+                                    if cb >= 0:
+                                        _cont_add(cb, board, m, bonus)
+                                        for q in quiets:
+                                            _cont_add(cb, board, q, -bonus)
                                 if USE_CM and board.move_stack:
                                     prev = board.move_stack[-1]
                                     if prev:
@@ -1067,6 +1137,7 @@ def bench_search(board, depth):
             row[:] = [0] * 64
     for row in COUNTER:
         row[:] = [0] * 64
+    CONT[:] = [0] * len(CONT)
     _build_rep(board)
     result = {}
     _iterate(board, list(board.legal_moves), result, depth)
