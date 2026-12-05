@@ -213,3 +213,16 @@ Decisions
 - D1-048 The 0.095 s margin was sized for an unknown OS and overload. p1-12: emulate the arena in Docker
   (--cpus=1 --memory=256m) on Actions, then move to min(0.80 T, T - 0.05) = 0.200 s at Round 1 (+29%
   search) if 0 time losses and slowest <= 0.25 s.
+
+### 5 Dec night, "why do researched features fail?" (user) -> plan
+- D1-049 Diagnosis from our own data: (1) regime mismatch: features and their default numbers come from
+  C engines at depth 15-30; we search 3-6 plies in Python, so pruning errors sit next to the root;
+  (2) parameters, not ideas: RFP -34 with textbook margins on the old eval, +30 on the new eval;
+  (3) dependency order: pruning needs a good eval and good ordering; eval came last in the roadmap,
+  and when it landed (+76.9) pruning turned positive; (4) Python per-node cost makes "cheap in C"
+  features expensive; (5) early measurement errors (5 ms searches, random-book screens, overload,
+  adjudication), now fixed. Fishtest's own prior for submitted patches is about N(-1, 1) Elo: most
+  ideas fail everywhere; the filter is the point.
+- D1-050 Response: fit parameters to our regime by self-play (SPSA on the farm tonight, p1-13), keep
+  calibrating margins from data (p1-11), finish eval tuning (A2 Texel), take the free time budget (p1-12).
+  Neural RL is banned (networks) and impossible in 6 days; SPSA/Texel are the allowed learning.
