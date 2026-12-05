@@ -2,6 +2,20 @@
 
 Newest entry first. Decisions are numbered D-nnn and stay valid until a later entry replaces them.
 
+## 5 Dec 2026 (Sat), afternoon: new protocol, eval-bias diagnostic
+
+- D-020 Adopted A1's p1-07 for P2: eval decisions only from timed Actions SPRTs (st 0.25, plain Chess960
+  starts, no adjudication, [0, 20], <= 8 shards). My random-6-ply book is A1's prime suspect for the
+  several-fold overstated screens: it stays for datagen (positions only) and determinism checks, not for
+  decisions. My amendment-1 protocol (node knowledge screens) is withdrawn.
+- D-021 Eval re-run order (p2-02 amendment 3): all five terms together first (one ~1 h test), then
+  leave-mobility-out on H1, or cheap terms / mobility / shelter+endgame separately on H0.
+- D-022 p2-05 eval_bias.py: Stockfish's score regressed on our evaluation's FAMILY contributions (one
+  multiplier per family, bootstrap by game) plus candidate missing terms, on analyze_games.py moves.csv
+  (no extra Stockfish time). Diagnostics only; weights still from Texel on our data or timed SPRTs (D-001).
+- A1's review (docs/reviews/2026-12-05-A1-full-review.md) independently confirms B2's A4-A8 code: mirror
+  symmetric with all terms (586 positions), parity 2000/2000, no exceptions in any variant under fuzzing.
+
 ## 5 Dec 2026 (Sat): Actions slot split with A1's farm
 
 - D-018 datagen.yml capped at `max-parallel: 4` (LOG-A1 D1-023: farm-batch.yml takes 16 of the account's 20

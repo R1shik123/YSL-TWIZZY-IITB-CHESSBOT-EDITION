@@ -96,3 +96,17 @@ coefficient = (white's castling rights kept, 0-2) - (black's), i.e.
 `(board.clean_castling_rights() & BB_RANK_1).bit_count() - (... & BB_RANK_8).bit_count()`.
 features.py first (trace + exact_eval + W), then bot.py; `--check --sections A4,A5,A6` 2000/2000 and the
 mirror test before A6's knowledge screen. Texel tunes it with the rest.
+
+## Amendment 3 (A2, 5 Dec): decisions only from timed Actions runs (supersedes amendment 1's steps 1 and 3)
+A1's p1-07 (LOG-A1 D1-031..033): node screens on A2's random-6-ply book overstated gains several-fold
+(RFP screen +67.9, v3 bundle timed +12.8). For eval terms node screens are worse still: they hide the cost.
+So every eval decision is a timed SPRT on top of v3 (current main): st 0.25, Actions, at most 8 shards,
+plain `tools/books/chess960.epd`, no adjudication, [0, 20], with B1's exact farm invocation plus
+`--a-opt/--b-opt USE_EVAL_...` and `--actions-shards 8`. One B2 test at a time.
+Before the first test: the speed pass (amendment 1 step 2) and CASTLE_RIGHTS_MG (amendment 2), parity
+2000/2000 for every flag set; report eval_bench per flag (cost decides timed results).
+Order (efficient: all five terms are complementary, and A1's analysis points at the evaluation):
+  T-a: A4+A5+A6+A7+A8 all on vs all off.  H1 -> merge all five; then T-b leave-A5-out (A5 costs the most).
+  H0 -> T-c A4+A7 (cheap: pawn hash + popcounts), then T-d A5 alone, then T-e A6+A8, each vs main.
+Each H1 merges its flags before the next test. Texel (p2-03) then tunes what is on.
+CHANGELOG: one line per test with the SPRT line.
