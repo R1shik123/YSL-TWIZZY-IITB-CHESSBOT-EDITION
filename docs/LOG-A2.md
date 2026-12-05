@@ -2,6 +2,16 @@
 
 Newest entry first. Decisions are numbered D-nnn and stay valid until a later entry replaces them.
 
+## 5 Dec 2026 (Sat): Actions slot split with A1's farm
+
+- D-018 datagen.yml capped at `max-parallel: 4` (LOG-A1 D1-023: farm-batch.yml takes 16 of the account's 20
+  job slots). Extra shards queue. D1-A (run 47391086550) had already finished 18:11-18:32 UTC on 4 Dec, all 10
+  shards successful, so it never overlapped the farm.
+- D-019 The repo is public now (user decision, LOG-A1 D1-022). datagen artifacts are self-play PGNs, readable by
+  any GitHub user while they exist: retention cut from 14 to 3 days for new runs. D1-A's artifacts were made
+  with 14 days: B2 downloads them (`gh run download 47391086550 -D data/actions/`), then deletes them
+  (`gh api -X DELETE repos/R1shik123/YSL-TWIZZY-IITB-CHESSBOT-EDITION/actions/artifacts/<id>` per artifact).
+
 ## 4 Dec 2026 (Fri), late: compute on GitHub Actions, opening-book wrap
 
 - D-016 `.github/workflows/datagen.yml` (manual dispatch only, never on push): sharded node-limited datagen, up to

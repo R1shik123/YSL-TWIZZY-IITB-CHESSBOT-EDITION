@@ -1,4 +1,8 @@
-# Node-limited self-play data on GitHub Actions (private repo: uses the account's Actions minutes).
+# Node-limited self-play data on GitHub Actions.
+# Job slots: the account runs 20 jobs at once; while A1's farm-batch.yml runs it takes 16 and this
+# workflow at most 4 (max-parallel below, LOG-A1 D1-023). More shards than 4 simply queue.
+# The repo is public: artifacts (PGNs of our self-play) are downloadable by any GitHub user until they
+# expire, so retention is 3 days: download promptly, then delete the run's artifacts.
 # Runs only when started by hand: Actions tab -> datagen -> Run workflow, or
 #   gh workflow run datagen.yml -f shards=10 -f games=400 -f nodes=3000 -f seed=1000
 # Fetch the PGNs: gh run download <run id> -D data/actions/   (one artifact per shard)
@@ -9,7 +13,7 @@ name: datagen
 on:
   workflow_dispatch:
     inputs:
-      shards: {description: "parallel jobs (1-20)", default: "4", required: true}
+      shards: {description: "shards (1-20; at most 4 run at once)", default: "4", required: true}
       games: {description: "games per shard", default: "400", required: true}
       nodes: {description: "node limit per move", default: "3000", required: true}
       seed: {description: "base seed (shard k uses seed + k)", default: "1000", required: true}
@@ -31,6 +35,7 @@ jobs:
     timeout-minutes: 340
     strategy:
       fail-fast: false
+      max-parallel: 4        # 16 of the 20 slots belong to farm-batch.yml (LOG-A1 D1-023)
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     env:
@@ -59,4 +64,4 @@ jobs:
         with:
           name: datagen-${{ github.run_id }}-shard-${{ matrix.shard }}
           path: data/shard-*.pgn
-          retention-days: 14
+          retention-days: 3
