@@ -246,3 +246,13 @@ Decisions
   If v2 still fails: the oracle only screens for catastrophes; fitting moves to game SPSA.
 - Real results logged: LMR+IIR +28.8 +/- 13.5 (keep on); countermove -0.9 +/- 11.1 (drop);
   p1-12 budget (b) not adopted after 1 time loss in Docker (details requested).
+
+### 6 Dec, user: "why does everything fail?" -> scoreboard + learning loop (p1-14)
+- Scoreboard from CHANGELOG: kept: core v2 (+990), A4-A8 (+76.9), A5 (+57 by ablation), v3 bundle
+  (+12.8), LMR+IIR (H1), RFP on the new eval (+30 by ablation), Texel round 1 (merged). Dropped: NMP alone
+  on the old base, LMP, PVS, countermove (~0), results-only Texel weights (-5.8), RFP alone on the old eval.
+- D1-053 Real method problems: (1) [0, 20] bounds reject real +5..+10 gains; use [0, 10] or bundles for
+  promising undecided ones; (2) imported settings: fit by game SPSA jointly; (3) base drift.
+- D1-054 Self-play learning loop (data -> Texel with self-distilled labels -> SPSA -> SPRT -> ladder),
+  2-3 cycles. Elo ladder vs Stockfish 1400/1600/1800/2000 in parallel with a logistic fit (the WhatsApp
+  binary-search idea, cheaper).
