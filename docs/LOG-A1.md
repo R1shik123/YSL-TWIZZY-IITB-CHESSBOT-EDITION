@@ -139,3 +139,11 @@ Decisions
 - For A2: an eval-bias mode (Stockfish cp minus our static eval on quiet positions, regressed on
   tools/features.py coefficients) would show which terms are mis-weighted; it is diagnostics, so it
   doesn't depend on the organisers' answer about engine-labelled training data.
+
+### 5 Dec, measured farm throughput (Actions API) and capacity plan (p1-10)
+- D1-037 Measured: timed st 0.25 on 16 runners ~4,200 games/h (v3 confirmation 5952 games in ~85 min);
+  node-limited 10k ~5,900/h (A/A 2656 games in ~27 min); Mac ~150-350/h. A [0, 20] SPRT: 30-40 min on
+  16 runners. Depends on the repo staying public (private = 2,000 min/month = ~2 h of a 16-runner farm).
+- D1-038 Capacity plan (user approved): fill every free slot (20 minus datagen's 4 while it runs,
+  shared evenly with B2's lane) and 3 timed games per runner if calibration C5 shows 0 time losses,
+  slowest move <= 0.21 s and nodes/move within 5% of concurrency 2.
