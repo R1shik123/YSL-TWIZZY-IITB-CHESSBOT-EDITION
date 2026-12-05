@@ -343,7 +343,8 @@ class Farm:
                 except (json.JSONDecodeError, KeyError):
                     pass
             dest = KIT / "runs" / "farm" / t["name"] / str(run_id)
-            self.gh("run", "download", str(run_id), "-R", REPO, "-D", str(dest))
+            self.gh("run", "download", str(run_id), "-R", REPO, "-D", str(dest),
+                    *([] if t.get("save_pgn") else ["-p", "results-*"]))
             results = [json.loads(p.read_text()) for p in dest.glob("results-*/results.json")]
             good = [res for res in results if res.get("ptnml") and res.get("games")]
             failures = 0 if good else failures + 1
@@ -453,6 +454,8 @@ def main():
     r.add_argument("--max-games", type=int, default=20000)
     r.add_argument("--batch-pairs", type=int, default=0, help="pairs per batch (default 2 x concurrency)")
     r.add_argument("--adjudicate", action="store_true")
+    r.add_argument("--save-pgn", action="store_true",
+                   help="keep the games: Actions PGNs go to runs/farm/NAME/RUN/pgn-K/ (for tools/analyze_games.py)")
     r.add_argument("--book", help="override the opening book")
     r.add_argument("--nps-ref", type=int, help="reference nodes/s for time scaling (default: the 'mac' worker)")
     r.add_argument("--ref", help="commit the remote workers check out (default: local HEAD; must be pushed)")
@@ -495,7 +498,7 @@ def main():
                           "mode": mode, "st": args.st, "nodes": args.nodes, "elo0": args.elo0, "elo1": args.elo1,
                           "alpha": args.alpha, "beta": args.beta, "sprt": not args.no_sprt,
                           "max_games": args.max_games, "batch_pairs": args.batch_pairs,
-                          "adjudicate": args.adjudicate, "book": args.book, "nps_ref": args.nps_ref, "ref": ref,
+                          "adjudicate": args.adjudicate, "save_pgn": args.save_pgn, "book": args.book, "nps_ref": args.nps_ref, "ref": ref,
                           "budgets": budgets},
                  "book_size": sum(1 for line in book.open() if line.strip()),
                  "next": 0, "counts": [0] * 5, "wdl": [0, 0, 0], "workers": {}, "nps": {},

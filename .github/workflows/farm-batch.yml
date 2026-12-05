@@ -4,8 +4,9 @@
 #   gh workflow run farm-batch.yml -f ref=<sha> -f b=versions/v2.py -f mode=st -f value=0.1@57000 \
 #     -f pairs=60 -f shards=16 -f start=1 -f a_opts="USE_RFP=1" -f b_opts="" -f a=my_bot
 # Each shard is one runner playing `pairs` game pairs through tools/sprt.py --no-sprt on its own disjoint
-# slice of the opening book (start + shard x pairs), then uploads results.json only (pair counts, W/D/L,
-# slowest move, CPU model, bench nodes/s): never PGNs or code. No secrets, read-only token, no PR triggers.
+# slice of the opening book (start + shard x pairs), then uploads results.json (pair counts, W/D/L,
+# slowest move, CPU model, bench nodes/s, 1 day) and the shard's PGN (3 days, p1-09). Never code.
+# No secrets, read-only token, no PR triggers.
 name: farm-batch
 run-name: "farm ${{ inputs.start }} ${{ inputs.ref }}"
 on:
@@ -51,6 +52,7 @@ jobs:
       PAIRS: ${{ inputs.pairs }}
       START: ${{ inputs.start }}
       SHARD: ${{ matrix.shard }}
+      STOCKFISH_PATH: ${{ github.workspace }}/tools/bin/stockfish   # for b=stockfish1500 etc.
     steps:
       - uses: actions/checkout@v4
         with:
@@ -131,3 +133,10 @@ jobs:
           name: results-${{ matrix.shard }}
           path: results.json
           retention-days: 1
+      # The games themselves (p1-09): farm.py --save-pgn downloads them for tools/analyze_games.py.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pgn-${{ matrix.shard }}
+          path: runs/sprt-*.pgn
+          retention-days: 3
+          if-no-files-found: ignore
