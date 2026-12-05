@@ -125,6 +125,7 @@ USE_FUT_TABLE = False     # p1-11: futility margin from FUT_M1..3
 USE_RAZOR = False         # p1-11: razoring at depth 1-2
 USE_THREAT_ORDER = False  # p1-11: quiet moves onto squares a cheaper enemy piece attacks go last
 USE_CONT_HIST = False     # p1-11: 1-ply continuation history in quiet ordering
+DEBUG_TT_EVAL = False     # tools only (D1-057): check every static eval reused from the TT against evaluate()
 
 # Root draw guard (BUILD_SPEC 4a): when winning by at least GUARD_SCORE, don't play a move that
 # draws at once if another root move scored within GUARD_LOSS of the best.
@@ -1328,6 +1329,7 @@ COUNTER = [[0] * 64 for _ in range(64)]   # [prev from][prev to] -> the quiet mo
 REP = set()                  # keys of earlier game positions that can still repeat
 PATH = []                    # keys of the positions on the current search path (root first)
 ROOT_SCORES = {}             # root move -> score in the last finished iteration (draw guard)
+TT_EVAL_CHECKED = [0]        # DEBUG_TT_EVAL: how many reused evals were checked
 STATIC = [0] * (MAX_PLY + 1)  # static eval of each node on the path ("improving" compares ply - 2)
 LMR = []                     # late-move reduction table, built by on_options_changed()
 RFP_M = FUT_M = RAZOR_M = ()  # per-depth margins (index = depth), built by on_options_changed()
@@ -1356,15 +1358,25 @@ on_options_changed()
 def _key_std(b):
     """Position key for standard boards: the same fields as python-chess's
     _transposition_key(), but "no en passant" is 64 instead of None, because on Python 3.11
-    hash(None) depends on the memory address and would make bench node counts vary by run."""
-    return hash((b.pawns, b.knights, b.bishops, b.rooks, b.queens, b.kings,
-                 b.occupied_co[chess.WHITE], b.occupied_co[chess.BLACK], b.turn,
+    hash(None) depends on the memory address and would make bench node counts vary by run.
+    Python hashes an int modulo 2^61 - 1, so bits 61-63 of a bitboard (f8, g8, h8) would hash
+    like bits 0-2 (a1, b1, c1): a rook on h8 and one on c1 gave the same key. The top three
+    bits of every bitboard therefore go in as one extra number (black's pieces are implied)."""
+    p, n, bi, r, q, k, w = b.pawns, b.knights, b.bishops, b.rooks, b.queens, b.kings, b.occupied_co[chess.WHITE]
+    top = (p >> 61 | (n >> 61) << 3 | (bi >> 61) << 6 | (r >> 61) << 9 | (q >> 61) << 12
+           | (k >> 61) << 15 | (w >> 61) << 18)
+    return hash((p, n, bi, r, q, k, w, top, b.turn,
                  b.clean_castling_rights(), b.ep_square if b.has_legal_en_passant() else 64))
 
 
 def _key_any(b):
     """Position key for rule variants (their _transposition_key adds pockets, checks...)."""
-    return hash(b._transposition_key())
+    k = b._transposition_key()          # same 2^61 - 1 fold as in _key_std: add the top bits
+    top = 0
+    for x in k:
+        if isinstance(x, int):
+            top = top << 3 | x >> 61
+    return hash((k, top))
 
 
 KEY = _key_std               # set per search: _key_std on a plain chess.Board, else _key_any
@@ -1729,6 +1741,9 @@ def negamax(board, depth, alpha, beta, ply, pv):
         static = -INF
     elif clock_ok and entry is not None and entry[0] == key and entry[6] is not None:
         static = entry[6]
+        if DEBUG_TT_EVAL:
+            TT_EVAL_CHECKED[0] += 1
+            assert static == evaluate(board), (board.fen(), static, evaluate(board))
     else:
         static = evaluate(board)
     STATIC[ply] = static

@@ -20,3 +20,14 @@ ts1 calibration RFP only vs v2 (p1-07): H0, Elo -33.7 +/- 28.8, 496 games (scree
 v4 = main 5af38cb (v3 + p1-08 fixes + LMR/IIR + eval A4-A8, p1-11 code off): fixed reference for confirmations; bench 133480 nodes, 33.9k nodes/s, selftest 12/12
 p2-03 C1: Texel round 1 weights on D1-A + D2, K=0.00532611584, holdout MSE 0.036065 -> 0.035065, result MSE 0.123111 -> 0.120686 (Actions ts2 st=0.25 [0, 20]: H1, Elo +29.3 +/- 13.8, 1984 games, LLR +7.37, 0 time losses).
 p2-03 C2: results-only weights dropped (Actions ts2 st=0.25 [0, 20]: H0, Elo -5.8 +/- 14.0, 1984 games, LLR -5.35, 0 time losses).
+ts2 base 06b0ef7 v4 ablation RFP off vs main: H0, Elo -30.0 +/- 17.0, 1116 games -> RFP stays on
+ts2 base 06b0ef7 v4 ablation LMR+IIR off vs main: H0, Elo -28.8 +/- 13.5, 1984 games -> LMR+IIR stay on
+ts2 base 06b0ef7 rejected p1-11 RFP table (USE_RFP_TABLE): H0, Elo -6.1 +/- 12.8, 1984 games
+ts2 base 06b0ef7 rejected p1-11 futility table (USE_FUT_TABLE): H0, Elo -3.9 +/- 9.6, 1984 games
+ts2 base 06b0ef7 rejected p1-11 razoring (USE_RAZOR): H0, Elo -8.1 +/- 10.1, 1984 games
+ts2 base 06b0ef7 rejected p1-11 threat-aware ordering (USE_THREAT_ORDER): H0, Elo -10.9 +/- 11.3, 1984 games
+ts2 base 06b0ef7 rejected p1-11 continuation history (USE_CONT_HIST): H0, Elo +1.7 +/- 8.7, 3968 games
+ts2 base 06b0ef7 rejected countermove (USE_CM): H0, Elo -0.9 +/- 11.1, 1984 games
+docker base 55cf8f9 p1-12 budget min(0.80 T, T - 0.050): not adopted (1 time loss in 608 Docker games, slowest 0.301 s; old budget 0 losses, slowest 0.162 s)
+speed base 19f7f79 (pure, bench 156843 unchanged): 1 pseudo-legal qsearch captures +2.4%, 3 gives_check before push +1.5%, 4 TT-stored static eval +0.6% (31.9k -> 33.3k nodes/s); staged generation and flat history tables ~0, not kept
+ts2 base dfd18be TT key fix (correctness, D1-065): hash() folds bits 61-63 onto 0-2, so h8/c1-type positions shared a key; top bits added. SPRT [0, 10] stopped at Elo -3.0 +/- 7.9, 3720 games (interval includes 0) -> merged as a correctness fix; bench 156843 -> 157328; TT-eval assert (D1-057) 38,458 reused evals == evaluate()
