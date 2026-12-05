@@ -176,3 +176,9 @@ Decisions
   natural parameters). Training (A2 lane): datagen runs done on Actions, Texel round 1 and the
   eval-bias diagnostic (p2-05) specified; nothing merged because the eval terms still need valid
   timed tests first.
+
+### 5 Dec, third architect (user asked)
+- D1-042 A third architect only helps in an UNOWNED lane that needs research and sandbox work rather
+  than farm time or builder time. Proposed A3 = Finals readiness + Release QA (prompt docs/prompts/A3.md):
+  finals adaptation kit (takes over A2's p2-04), custom-rule rehearsals, variant test runner, cross-OS
+  timing on Actions windows/macos runners, release checklist, viva docs. Max 4 runners.
