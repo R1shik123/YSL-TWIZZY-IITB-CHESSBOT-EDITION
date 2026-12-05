@@ -40,7 +40,7 @@ def bot_path(spec):
 
 def solve(job):
     path, line, nodes, seconds = job
-    board, ops = chess.Board.from_epd(line)
+    board, ops = chess.Board.from_epd(line, chess960=True)   # our suites hold Chess960 positions (castling as O-O-O)
     spec = importlib.util.spec_from_file_location(f"epd_bot_{os.getpid()}_{next(_count)}", path)
     bot = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bot)
