@@ -1,6 +1,6 @@
 # Node-limited self-play data on GitHub Actions.
-# Job slots: the account runs 20 jobs at once; while A1's farm-batch.yml runs it takes 16 and this
-# workflow at most 4 (max-parallel below, LOG-A1 D1-023). More shards than 4 simply queue.
+# Job slots: the account (GitHub Pro) runs 40 jobs at once; p1-10 gives this workflow 4 (max-parallel
+# below), the farm lanes up to 16 each when both test, A3 4. More shards than 4 simply queue.
 # The repo is public: artifacts (PGNs of our self-play) are downloadable by any GitHub user until they
 # expire, so retention is 3 days: download promptly, then delete the run's artifacts.
 # Runs only when started by hand: Actions tab -> datagen -> Run workflow, or
@@ -35,7 +35,7 @@ jobs:
     timeout-minutes: 340
     strategy:
       fail-fast: false
-      max-parallel: 4        # 16 of the 20 slots belong to farm-batch.yml (LOG-A1 D1-023)
+      max-parallel: 4        # datagen's share of the 40 slots (p1-10)
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     env:
