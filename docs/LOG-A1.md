@@ -300,3 +300,15 @@ Decisions
   so the margin only has to cover outside overhead, which is fixed in ms. Replace min(0.70 T, T - 0.095)
   with T - M (one absolute margin, measured in Docker emulation over 10k moves). Add an import-time
   warm-up search (import has its own 5 s). Expected search time 0.20-0.22 / 0.45-0.47 / 0.95-0.97 s.
+
+### 6 Dec early, answers to B1's open questions
+- D1-065 Key fix (-3.0 +/- 7.9): merge as a correctness fix. Rule from now on: a correctness fix merges
+  when its timed SPRT's 95% interval includes 0 (it may not lose clearly); it does not need to gain.
+- D1-066 SPSA #1 on the old protocol (4584/8000): let it finish (unbiased, just less efficient), then
+  confirm on starts_holdout [0, 10]. SPSA #2 uses the new protocol (per-pair perturbations, pool, tune book).
+- D1-067 QS checks (-7.4 +/- 13.3): refit, don't drop. Variant 2 = only SAFE checks (SEE >= 0, fast
+  gives_check), only at qsearch ply 0, only when stand-pat >= alpha - 200; fit on WAC + mistakes.epd +
+  opening positions first, then SPRT [0, 10] or bundle with continuation history.
+- Trend (A1, 10 games current bot vs Stockfish 1500, Round 1 conditions, 6-4): win% lost per move
+  3.46 (moves 1-8), 3.41 (9-15), 2.67 (16-30), 1.60 (31+). The opening is the worst phase PER MOVE
+  (2x the late game); the middlegame holds the most total loss (61%) because it has more moves.
