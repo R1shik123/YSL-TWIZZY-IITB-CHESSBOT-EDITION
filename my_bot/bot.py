@@ -59,6 +59,8 @@ gc.disable()
 # Fractions of time_limit, measured from the moment get_move() is called.
 HARD_STOP = 0.70   # the search gives up here, whatever it is doing
 SOFT_STOP = 0.45   # unused since Phase 1 (time can't be banked, so we search up to HARD_STOP); name kept
+WARM_UP = 0.15     # seconds of throwaway search at import (p1-16): the arena times import separately (5 s),
+                   # so the first real move no longer pays for cold code paths
 HARD_MARGIN = 0.095  # seconds: the search also stops this long before time_limit (the referee's
                      # process overhead is a fixed cost, so short limits need more than the 30% of HARD_STOP)
 
@@ -2098,3 +2100,31 @@ def get_move(board: chess.Board, time_limit: float) -> chess.Move:
             LAST_INFO[key] = result[key]
     LAST_INFO["seconds"] = time.perf_counter() - start
     return move
+
+
+def _warm_up():
+    """p1-16: one short search at import time on a fixed middlegame position, so Python's first
+    run through the search and evaluation code (and anything built lazily) happens outside a
+    timed move. Every table the search touched is then reset to its import-time state, so the
+    real game starts exactly as without it (bench node counts don't change)."""
+    global GEN
+    if WARM_UP <= 0:
+        return
+    board = chess.Board("r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P4/2PBPN2/PP1N1PPP/R1BQ1RK1 w - - 0 8", chess960=True)
+    get_move(board, WARM_UP / 0.70 + HARD_MARGIN)
+    TT[:] = [None] * TT_SIZE
+    GEN = 0
+    for k in KILLERS:
+        k[0] = k[1] = 0
+    for side in HISTORY:
+        for row in side:
+            row[:] = [0] * 64
+    for row in COUNTER:
+        row[:] = [0] * 64
+    CONT[:] = [0] * len(CONT)
+    STATIC[:] = [0] * len(STATIC)
+    ROOT_SCORES.clear()
+    LAST_INFO.clear()
+
+
+_warm_up()

@@ -79,7 +79,8 @@ STOCKFISH = {"stockfish-skill0": {"Skill Level": 0}, "stockfish1320": {"UCI_Limi
 STOCKFISH.update({f"stockfish{e}": {"UCI_LimitStrength": "true", "UCI_Elo": e} for e in range(1400, 3200, 100)})
 
 
-DOCKER_RUN = "run -i --rm --cpus=1 --memory=256m --network=none -e UCI_MEMLOG=runs/docker-mem.log"
+DOCKER_RUN = ("run -i --rm --cpus=1 --memory=256m --network=none -e UCI_MEMLOG=runs/docker-mem.log"
+              " -e UCI_TIMELOG=runs/docker-time")
 
 
 def engine_args(spec, name, st, nodes=None, opts=(), docker=None):
@@ -95,7 +96,7 @@ def engine_args(spec, name, st, nodes=None, opts=(), docker=None):
         return ["-engine", f"cmd={sf}", f"name={name}", *limit, *opts]
     limit = [f"nodes={nodes}"] if nodes else [f"st={st}"]
     if docker:
-        run = ["-engine", "cmd=docker", f"args={DOCKER_RUN} -v {KIT}:/r -w /r {docker} python tools/uci_bot.py {spec}",
+        run = ["-engine", "cmd=docker", f"args={DOCKER_RUN} -v {KIT}:/r -w /r {docker} python tools/uci_bot.py {spec} {name}",
                "restart=on"]
     else:
         run = ["-engine", f"cmd={sys.executable}", f"args={ADAPTER} {spec}"]

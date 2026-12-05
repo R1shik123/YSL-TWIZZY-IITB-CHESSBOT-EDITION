@@ -28,6 +28,7 @@ Used by tools/sprt.py, tools/spsa.py, tools/datagen.py. Local tooling only: neve
 
 import importlib.util
 import itertools
+import json
 import os
 import sys
 import time
@@ -97,6 +98,11 @@ def main():
         proto.flush()
 
     bot = load(path)
+    engine_name = name                             # (the option loop below reuses `name`)
+    used = False                                   # has this module searched a move yet?
+    timelog = None
+    if os.environ.get("UCI_TIMELOG"):              # sprt.py --docker: one log file per process
+        timelog = open(f"{os.environ['UCI_TIMELOG']}-{os.getpid()}-{os.urandom(4).hex()}.jsonl", "a")
     start_fen, moves = chess.STARTING_FEN, []
     options = {}                                   # survive the per-game reload
 
@@ -129,8 +135,10 @@ def main():
                 options[name] = " ".join(tokens[tokens.index("value") + 1:])
                 apply_options(bot)
         elif cmd == "ucinewgame":
-            bot = load(path)                       # fresh globals, like a fresh arena process
-            apply_options(bot)
+            if used:                               # fresh globals, like a fresh arena process; a module that
+                bot = load(path)                   # hasn't searched yet is already fresh (p1-16: no second
+                apply_options(bot)                 # import that could land inside move 1's clock)
+                used = False
         elif cmd == "position":
             if "moves" in tokens:
                 i = tokens.index("moves")
@@ -155,6 +163,7 @@ def main():
                 limit = max(0.05, min(fixed, left / 10))   # never flag: at most a tenth of what is left
             else:
                 limit = 0.25
+            used = True
             t0 = time.perf_counter()
             try:
                 move = bot.get_move(board, limit)
@@ -162,6 +171,11 @@ def main():
                 traceback.print_exc(file=sys.stderr)
                 move = None
             ms = int(1000 * (time.perf_counter() - t0))
+            if timelog is not None:                # p1-16: time inside get_move, matched later to fastchess's PGN
+                timelog.write(json.dumps({"name": engine_name, "fen": start_fen, "moves": len(moves),
+                                          "legal": board.legal_moves.count(),
+                                          "ms": round(1000 * (time.perf_counter() - t0), 2)}) + "\n")
+                timelog.flush()
             info = getattr(bot, "LAST_INFO", None) or {}
             parts = [f"info time {ms}"]
             if isinstance(info.get("depth"), int):

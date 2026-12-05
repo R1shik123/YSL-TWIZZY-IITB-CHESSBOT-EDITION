@@ -156,6 +156,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: pgn-${{ matrix.shard }}
-          path: runs/sprt-*.pgn
+          path: |
+            runs/sprt-*.pgn
+            runs/docker-time-*.jsonl
           retention-days: 3
           if-no-files-found: ignore
