@@ -459,7 +459,7 @@ def main():
     r.add_argument("--workers", default=str(HERE / "workers.json"))
     r.add_argument("--only", help="comma-separated worker names (--only '' with --actions: Actions only)")
     r.add_argument("--actions", action="store_true", help="also use GitHub Actions runners (public repo only)")
-    r.add_argument("--actions-shards", type=int, default=16, help="runners per wave (<= 16; A2 keeps 4 of 20)")
+    r.add_argument("--actions-shards", type=int, default=8, help="runners per wave (p1-07: 8 per SPRT, so B1 and B2 test at once; max 16)")
     r.add_argument("--actions-pairs", type=int, default=0,
                    help="pairs per shard (default: about 20 minutes of games)")
     s = sub.add_parser("resume")
