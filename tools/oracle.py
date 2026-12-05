@@ -81,8 +81,37 @@ def build(args):
     print(f"oracle: {len(rows)} positions, every legal move scored at depth {args.depth} -> {args.out}")
 
 
+def _load(path, opts, tag):
+    spec = importlib.util.spec_from_file_location(f"oracle_{tag}_{os.getpid()}_{next(_count)}", path)
+    bot = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bot)
+    for k, v in opts.items():
+        cur = getattr(bot, k)
+        setattr(bot, k, (v.lower() in ("1", "true")) if isinstance(cur, bool) else type(cur)(float(v)))
+    if opts and hasattr(bot, "on_options_changed"):
+        bot.on_options_changed()
+    return bot
+
+
+def node_budget(path, opts, seconds, rows):
+    """Nodes this setting searches in its real search time (its own nodes/s, measured on this machine)."""
+    import time as _t
+    bot = _load(path, opts, "nps")
+    search = min(getattr(bot, "HARD_STOP", 0.7) * seconds, seconds - getattr(bot, "HARD_MARGIN", 0.0))
+    nodes = 0
+    t0 = _t.perf_counter()
+    for r in rows[:24]:
+        nodes += bot.bench_search(chess.Board(r["fen"], chess960=True), 4)[2]
+    return max(200, int(nodes / (_t.perf_counter() - t0) * search))
+
+
 def _play(job):
-    fen, path, opts, seconds = job
+    fen, path, opts, seconds = job[:4]
+    budget = job[4] if len(job) > 4 else None
+    if budget:
+        bot = _load(path, opts, "det")
+        bot.NODE_LIMIT = budget
+        return bot.get_move(chess.Board(fen, chess960=True), 60.0).uci()
     spec = importlib.util.spec_from_file_location(f"oracle_bot_{os.getpid()}_{next(_count)}", path)
     bot = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bot)
@@ -94,26 +123,34 @@ def _play(job):
     return bot.get_move(chess.Board(fen, chess960=True), seconds).uci()
 
 
-def evaluate_setting(rows, path, opts, seconds, workers):
+def evaluate_setting(rows, path, opts, seconds, workers, budget=None):
     with Pool(workers) as pool:
-        moves = pool.map(_play, [(r["fen"], path, opts, seconds) for r in rows], chunksize=4)
+        moves = pool.map(_play, [(r["fen"], path, opts, seconds, budget) for r in rows], chunksize=4)
     return [max(r["w"].values()) - r["w"].get(m, 0.0) for r, m in zip(rows, moves)]
 
 
 def score(args):
     rows = [json.loads(x) for x in open(args.oracle) if x.strip()]
+    if args.min_spread:
+        rows = [r for r in rows if len(r["w"]) > 1 and
+                sorted(r["w"].values())[-1] - sorted(r["w"].values())[-2] >= args.min_spread]
     rows = rows[:args.limit] if args.limit else rows
     p = Path(args.bot)
     p = (KIT / p) if not p.is_absolute() else p
     path = str(p / "bot.py" if p.is_dir() else p)
     # Accept 'A=1 B=2', 'A=1,B=2' or repeated flags alike (shells differ in how they split quoted groups).
     parse = lambda items: dict(t.split("=", 1) for o in items for t in o.replace(",", " ").split() if "=" in t)
-    a = evaluate_setting(rows, path, parse(args.opt), args.time, args.workers)
+    oa, ob = parse(args.opt), (parse(args.vs_opt) if args.vs_opt is not None else None)
+    ba = node_budget(path, oa, args.time, rows) if args.deterministic else None
+    bb = node_budget(path, ob, args.time, rows) if (args.deterministic and ob is not None) else None
+    if args.deterministic:
+        print(f"deterministic, time-fair: node budgets A {ba}" + (f", B {bb}" if bb else ""))
+    a = evaluate_setting(rows, path, oa, args.time, args.workers, ba)
     n = len(a)
     print(f"A {args.opt or '[defaults]'}: mean loss {sum(a) / n:.2f} win% per move, "
           f"blunders {sum(x >= 30 for x in a)}, mistakes {sum(20 <= x < 30 for x in a)}  ({n} positions)")
     if args.vs_opt is not None:
-        b = evaluate_setting(rows, path, parse(args.vs_opt), args.time, args.workers)
+        b = evaluate_setting(rows, path, ob, args.time, args.workers, bb)
         d = [x - y for x, y in zip(a, b)]
         mean = sum(d) / n
         sd = math.sqrt(sum((x - mean) ** 2 for x in d) / max(1, n - 1))
@@ -142,6 +179,10 @@ def main():
                    help="second setting on the same positions (repeat; give 'NONE=0' for plain defaults)")
     s.add_argument("--time", type=float, default=0.25, help="per-move limit (arena time policy applies)")
     s.add_argument("--limit", type=int)
+    s.add_argument("--deterministic", action="store_true",
+                   help="node budget = the setting's own nodes/s x its real search time: no timing noise")
+    s.add_argument("--min-spread", type=float, default=0.0,
+                   help="keep positions where best beats second-best by this many win%% (decisions that matter)")
     s.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     args = ap.parse_args()
     if args.cmd == "score" and args.vs_opt is not None:

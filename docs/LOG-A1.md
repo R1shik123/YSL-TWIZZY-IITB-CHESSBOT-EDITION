@@ -233,3 +233,16 @@ Decisions
   +0.00 +/- 0.09 win% per move: too small a set, the real one is 1500 positions). The oracle must
   reproduce three known results before use. I own the mistake: I sent unfitted textbook settings
   (LMP, PVS, RFP 90*d) to the farm.
+
+### 6 Dec, oracle validation failed (B1), oracle v2
+- Validation v1 (1500 positions, timed 0.25 s, 3 workers): LMP and LMR+IIR agree with real games,
+  A4-A8 (-0.19 +/- 0.31) and RFP (-0.08 +/- 0.16) only in direction; the A4-A8 verdict changed with the
+  worker count (7 workers: -0.75 +/- 0.33). Diagnosis: timing noise (moves differ run to run) plus a weak
+  signal (most positions have several near-equal moves, so choices there carry no information).
+- D1-052 Oracle v2 (tools/oracle.py): --deterministic gives each setting a node budget = its own nodes/s
+  x its real search time (time-fair, zero run-to-run noise, verified repeatable); --min-spread keeps
+  positions where the best move beats the second-best by >= N win% (decisions that matter).
+  Re-validate on the new base (584ae00, Texel round 1) with 5 checks incl. countermove (~0 expected).
+  If v2 still fails: the oracle only screens for catastrophes; fitting moves to game SPSA.
+- Real results logged: LMR+IIR +28.8 +/- 13.5 (keep on); countermove -0.9 +/- 11.1 (drop);
+  p1-12 budget (b) not adopted after 1 time loss in Docker (details requested).
