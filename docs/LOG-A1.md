@@ -147,3 +147,19 @@ Decisions
 - D1-038 Capacity plan (user approved): fill every free slot (20 minus datagen's 4 while it runs,
   shared evenly with B2's lane) and 3 timed games per runner if calibration C5 shows 0 time losses,
   slowest move <= 0.21 s and nodes/move within 5% of concurrency 2.
+
+### 5 Dec afternoon, B1's report (p1-08 merged a35fd03; RFP calibration; time-scaling flaw)
+- p1-08 accepted: draw guard asks outcome() first (mate on a limit = win; 200-ply caught), selftest
+  12/12, docstring rewritten, bench 260911 unchanged. Bare-king stalemate check dropped (changed the
+  tree, -4% nodes/s): agreed.
+- D1-039 RFP calibration, timed: RFP alone vs v2 = -33.7 +/- 28.8 (496 g, H0) against a +67.9 screen:
+  the old screens are confirmed unusable for decisions. Next test after LMR+IIR: ablation v3 vs v3
+  with USE_RFP=0 (timed, [0, 20], A = RFP off). H1 -> RFP off on main. Then, capacity permitting,
+  the same ablation for FUT and NMP, one at a time.
+- D1-040 Time-scaling flaw (B1): runners got st scaled to the Mac's speed (0.155-0.295 s) but a fixed
+  0.095 s margin, so the search budget ranged 0.06-0.20 s (39-68% of st) instead of a constant share.
+  Unbiased but shallower and noisier than the arena. Fix approved: scale HARD_MARGIN by the same
+  factor (margin = 0.095 * st / 0.25), giving a 62% search share and the Mac's node budget on every
+  runner. Apply BETWEEN tests (after LMR+IIR), never inside one SPRT; tag CHANGELOG lines with the
+  protocol ("ts1" = old, "ts2" = scaled margin). Results so far (v3 +12.8, RFP -33.7) are valid but
+  measured at a shallower average budget; the RFP ablation under ts2 re-checks the key one.
