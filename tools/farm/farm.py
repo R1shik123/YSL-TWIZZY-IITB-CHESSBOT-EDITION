@@ -482,8 +482,11 @@ def main():
     args = ap.parse_args()
 
     if args.cmd == "run":
-        ref = args.ref or subprocess.run(["git", "rev-parse", "HEAD"], cwd=KIT, capture_output=True,
-                                         text=True).stdout.strip()
+        # always a full SHA: actions/checkout can't fetch an abbreviated one
+        ref = subprocess.run(["git", "rev-parse", "--verify", (args.ref or "HEAD") + "^{commit}"], cwd=KIT,
+                             capture_output=True, text=True).stdout.strip()
+        if not ref:
+            sys.exit(f"unknown ref {args.ref}")
         mode = "timed" if args.st else "nodes"
         book = Path(args.book) if args.book else BOOKS[mode]
         budgets = None

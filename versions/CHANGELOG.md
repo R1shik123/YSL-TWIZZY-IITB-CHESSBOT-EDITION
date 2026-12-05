@@ -13,3 +13,5 @@ p1-06 screens (nps-scaled 10000 nodes, no adjudication, [0, 20], Actions; A/A ex
 rejected LMP: H0 -386 +/- 96 (128 games); conservative LMP_DEPTH=2 LMP_BASE=5 H0 -255 +/- 74 (128); suspected bug (WAC 10000 nodes 97/300 vs 157/300 without, same mean depth). Row 2 bundle RFP+FUT+LMP H0 -187 (LMP's loss)
 rejected PVS (code kept behind the flag): H0 Elo -13.8 +/- 10.6 (2848 games)
 v3 = v2 + NMP + RFP + FUT: confirmed st 0.25 timed on Actions vs versions/v2.py [0, 20]: H1 Elo +12.8 +/- 7.9, nElo +14.3, 5952 games, 0 time losses, slowest move 0.211 s
+ts1 p1-07 LMR + IIR (conservative LMR: quiets, depth >= 3, after 3/2 moves, R <= 1 below depth 6, never killers or checks): st 0.25 vs main H1, Elo +28.3 +/- 15.3, nElo +32.8, 1488 games -> USE_LMR/USE_IIR default True, bench 129092
+ts1 calibration RFP only vs v2 (p1-07): H0, Elo -33.7 +/- 28.8, 496 games (screen said +67.9)

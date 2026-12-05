@@ -105,12 +105,12 @@ IIR_DEPTH = 4
 USE_PVS = False
 USE_ASP = False
 USE_NMP = True
-USE_LMR = False
+USE_LMR = True
 USE_LMP = False
 USE_RFP = True
 USE_FUT = True
 USE_SEE = False
-USE_IIR = False
+USE_IIR = True
 USE_CM = False      # countermove heuristic (p1-07)
 
 # Root draw guard (BUILD_SPEC 4a): when winning by at least GUARD_SCORE, don't play a move that
