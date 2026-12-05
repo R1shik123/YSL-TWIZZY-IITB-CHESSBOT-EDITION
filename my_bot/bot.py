@@ -101,10 +101,11 @@ DELTA_MARGIN = 200   # quiescence: skip a capture that can't lift the score to a
 ASP_WINDOW = 40
 IIR_DEPTH = 4
 # p1-11: margins calibrated on our own search (A1, ProbCut method: spread of deep minus static eval
-# over 193 positions from our games). Per depth, because that spread barely grows with depth.
-RFP_M1, RFP_M2, RFP_M3, RFP_M4, RFP_M5, RFP_M6 = 110, 130, 140, 150, 165, 180
-FUT_M1, FUT_M2, FUT_M3 = 200, 230, 300
-RAZOR_M1, RAZOR_M2 = 200, 300
+# over 174 positions from our games, recalibrated on the A4-A8 evaluation). Per depth, because
+# that spread barely grows with depth.
+RFP_M1, RFP_M2, RFP_M3, RFP_M4, RFP_M5, RFP_M6 = 90, 120, 130, 140, 150, 160
+FUT_M1, FUT_M2, FUT_M3 = 220, 300, 310
+RAZOR_M1, RAZOR_M2 = 220, 300
 
 # Phase 2 feature flags: each bundle sets its flag to True when its SPRT accepts it (A/B via UCI).
 USE_PVS = False
