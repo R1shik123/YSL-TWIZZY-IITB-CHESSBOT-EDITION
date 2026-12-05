@@ -182,3 +182,10 @@ Decisions
   than farm time or builder time. Proposed A3 = Finals readiness + Release QA (prompt docs/prompts/A3.md):
   finals adaptation kit (takes over A2's p2-04), custom-rule rehearsals, variant test runner, cross-OS
   timing on Actions windows/macos runners, release checklist, viva docs. Max 4 runners.
+
+### 5 Dec, billing screenshot from the user
+- D1-043 GitHub Pro is active (Student Pack approved): 180 Codespaces core-hours, $18/month included
+  compute, and 40 concurrent Actions jobs instead of 20. Public-repo Actions usage so far is free
+  ($23.92 shown as 100% off); included compute used $3.26 (private-period minutes + Codespaces).
+  p1-10 updated: account slot limit 40 (datagen 4, A3 4, lanes up to 16 each when both test).
+  If the repo goes private, Actions draws on the $18 credit (~3,000 Linux minutes) and then stops.

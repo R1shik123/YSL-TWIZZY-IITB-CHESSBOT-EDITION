@@ -2,11 +2,11 @@
 
 Owner: B1. A2 informed via LOG-A1 (datagen keeps priority on its 4 slots while it runs).
 
-## 1. Use every free slot (20 concurrent jobs on the account)
+## 1. Use every free slot (40 concurrent jobs: the account is now GitHub Pro via the Student Pack)
 - Before each wave, farm.py counts running jobs: `gh run list --workflow datagen.yml --status in_progress`
   and in-progress farm waves of the OTHER lane (B2), then sizes its wave to the free slots:
-  20 - 4 (if datagen is running) - the other lane's shards, capped at 20, minimum 4.
-- When both lanes test at once they split the free slots evenly (10 + 10, or 8 + 8 with datagen).
+  40 - 4 (datagen, while it runs) - 4 (A3, if running) - the other lane's shards, capped at 32 per lane, minimum 4.
+- When both lanes test at once they split the free slots evenly (16 + 16 with datagen and A3 running).
   Print the shard count chosen for every wave.
 
 ## 2. Three timed games per 4-vCPU runner, only if it stays realistic (calibration C5)
