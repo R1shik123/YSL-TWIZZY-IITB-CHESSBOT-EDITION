@@ -294,3 +294,9 @@ Decisions
 - D1-063 docs/ELO_PLAN.md: six tracks with owners, gains and gates; ladder targets +80 / +180 / +220.
 - Research status: Bayesian optimisation paper 1 of 5 read in full (Chen et al. 2018, AlphaGo);
   remaining 14 papers (BO 4, CMA-ES 5, others 5) continue next.
+
+### 6 Dec, thinking-time budget (user: push closer to the limit) -> p1-16
+- D1-064 The bot overshoots its own deadline by ~0.3 ms (clock checked every node; draw guard 0.24 ms/call),
+  so the margin only has to cover outside overhead, which is fixed in ms. Replace min(0.70 T, T - 0.095)
+  with T - M (one absolute margin, measured in Docker emulation over 10k moves). Add an import-time
+  warm-up search (import has its own 5 s). Expected search time 0.20-0.22 / 0.45-0.47 / 0.95-0.97 s.
