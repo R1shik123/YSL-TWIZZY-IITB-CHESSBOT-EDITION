@@ -1,0 +1,13 @@
+{
+  "RFP_MARGIN":    {"value": 90,   "min": 40,   "max": 160, "c_end": 8,    "r_end": 0.002},
+  "RFP_IMPROVING": {"value": 40,   "min": 0,    "max": 80,  "c_end": 5,    "r_end": 0.002},
+  "NMP_BASE":      {"value": 2,    "min": 1,    "max": 4,   "c_end": 0.5,  "r_end": 0.002},
+  "NMP_DIV":       {"value": 4,    "min": 2,    "max": 8,   "c_end": 0.6,  "r_end": 0.002},
+  "FUT_MARGIN":    {"value": 120,  "min": 60,   "max": 300, "c_end": 15,   "r_end": 0.002},
+  "LMR_BASE":      {"value": 0.75, "min": 0.25, "max": 1.5, "c_end": 0.08, "r_end": 0.002},
+  "LMR_DIV":       {"value": 2.25, "min": 1.5,  "max": 4.0, "c_end": 0.15, "r_end": 0.002},
+  "LMR_SHALLOW":   {"value": 6,    "min": 3,    "max": 10,  "c_end": 0.6,  "r_end": 0.002},
+  "IIR_DEPTH":     {"value": 4,    "min": 2,    "max": 8,   "c_end": 0.5,  "r_end": 0.002},
+  "DELTA_MARGIN":  {"value": 200,  "min": 80,   "max": 400, "c_end": 20,   "r_end": 0.002},
+  "CONTEMPT":      {"value": 10,   "min": 0,    "max": 40,  "c_end": 3,    "r_end": 0.002}
+}

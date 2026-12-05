@@ -5,6 +5,8 @@ SPSA tuning of bot constants (search margins, reductions, eval weights) by self-
   python tools/spsa.py --params tools/spsa_params.json --nodes 3000 --iterations 2000
   python tools/spsa.py --params tools/spsa_params.json --st 0.1 --pairs 16     # time-based
   python tools/spsa.py --params ... --resume runs/spsa-<name>.json            # continue a run
+  python tools/spsa.py --params tools/spsa_params_p1-14.json --farm --st 0.25 --iterations 8000 --save-pgn
+                                                    # p1-13: one farm wave per step group on GitHub Actions
 
 Every tuned name must be a module-level UPPERCASE int/float in the bot; tools/uci_bot.py
 exposes those as UCI options. If the bot builds tables from them (an LMR table, PSTs), it
@@ -61,6 +63,71 @@ def play_batch(fc, bot, plus, minus, pairs, args, seed):
     return w - l, w, l, d
 
 
+def farm_wave(groups, args, state):
+    """p1-13 --farm: one wave = len(groups) farm-batch.yml runs started together on Actions runners. Each group
+    is one SPSA perturbation (theta+ as engine A, theta- as engine B, same file), timed st with the ts2 scaled
+    margin, plain Chess960 starts, 2 games per runner, no adjudication. Returns [(w, l, d)] per group
+    (None for a group whose run failed)."""
+    import datetime as dt
+    import time
+    from farm.farm import REPO
+    gh = lambda *a: subprocess.run(["gh", *a], capture_output=True, text=True)
+    book = sum(1 for line in open(KIT / "tools" / "books" / "chess960.epd") if line.strip())
+    runs = []
+    for i, (plus, minus) in enumerate(groups):
+        fmt = lambda th: " ".join(f"{k}={round(v) if isinstance(v, int) else round(v, 4)}" for k, v in th.items())
+        start = random.randrange(book) + 1
+        fields = {"ref": state["ref"], "a": state["bot"], "b": state["bot"], "a_opts": fmt(plus), "b_opts": fmt(minus),
+                  "mode": "st2", "value": f"{args.st}@{state['nps_ref']}", "pairs": args.farm_pairs,
+                  "shards": args.farm_shards, "start": start}
+        t0 = time.time()
+        argv = ["workflow", "run", "farm-batch.yml", "-R", REPO, "--ref", "main"]
+        for k, v in fields.items():
+            argv += ["-f", f"{k}={v}"]
+        r = gh(*argv)
+        title = " ".join(f"farm {start} {state['ref']} {state['bot']} [{fields['a_opts']}] [{fields['b_opts']}]".split())
+        run_id = None
+        for _ in range(30 if r.returncode == 0 else 0):
+            time.sleep(5)
+            lst = gh("run", "list", "-R", REPO, "--workflow", "farm-batch.yml", "--limit", "40",
+                     "--json", "databaseId,displayTitle,createdAt")
+            for run in json.loads(lst.stdout or "[]"):
+                created = dt.datetime.fromisoformat(run["createdAt"].replace("Z", "+00:00")).timestamp()
+                if " ".join(run["displayTitle"].split()) == title and created >= t0 - 30:
+                    run_id = run["databaseId"]
+                    break
+            if run_id:
+                break
+        if not run_id:
+            print(f"  group {i}: dispatch failed: {(r.stderr or r.stdout).strip()[-200:]}", flush=True)
+        runs.append(run_id)
+    pending = {x for x in runs if x}
+    while pending:
+        time.sleep(60)
+        for run_id in list(pending):
+            v = gh("run", "view", str(run_id), "-R", REPO, "--json", "status")
+            try:
+                if json.loads(v.stdout)["status"] == "completed":
+                    pending.discard(run_id)
+            except (ValueError, KeyError):
+                pass
+    out = []
+    for run_id in runs:
+        if not run_id:
+            out.append(None)
+            continue
+        dest = KIT / "runs" / "farm" / Path(args.state).stem / str(run_id)
+        gh("run", "download", str(run_id), "-R", REPO, "-D", str(dest), *([] if args.save_pgn else ["-p", "results-*"]))
+        w = l = d = 0
+        for f in dest.glob("results-*/results.json"):
+            res = json.loads(f.read_text())
+            if res.get("games"):
+                _, wins, losses, draws = res["games"]
+                w, l, d = w + wins, l + losses, d + draws
+        out.append((w, l, d) if w + l + d else None)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description="SPSA tuning through fastchess.")
     ap.add_argument("--params", required=True, help="JSON file of parameters (see module doc)")
@@ -73,11 +140,18 @@ def main():
     ap.add_argument("--concurrency", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--resume", help="state file of an earlier run")
     ap.add_argument("--fastchess")
+    ap.add_argument("--farm", action="store_true", help="p1-13: play on GitHub Actions runners (timed ts2), one wave "
+                    "of --farm-groups perturbations at a time; state saved after every wave")
+    ap.add_argument("--farm-groups", type=int, default=8, help="perturbations per wave (one workflow run each)")
+    ap.add_argument("--farm-shards", type=int, default=4, help="runners per perturbation (2 games each at a time)")
+    ap.add_argument("--farm-pairs", type=int, default=8, help="game pairs per runner")
+    ap.add_argument("--save-pgn", action="store_true", help="--farm: keep every game (training data)")
+    ap.add_argument("--ref", help="--farm: commit the runners play (default local HEAD; must be pushed)")
     args = ap.parse_args()
 
-    fc = find_fastchess(args.fastchess)
+    fc = None if args.farm else find_fastchess(args.fastchess)
     ensure_book()
-    args.pairs = args.pairs or args.concurrency
+    args.pairs = args.farm_groups * args.farm_shards * args.farm_pairs if args.farm else (args.pairs or args.concurrency)
     runs = KIT / "runs"
     runs.mkdir(exist_ok=True)
     if args.resume:
@@ -92,12 +166,61 @@ def main():
                                      "int": isinstance(p["value"], int),
                                      "c_end": p.get("c_end", 0.05 * span), "r_end": p.get("r_end", 0.002)}
         args.state = str(runs / f"spsa-{Path(args.params).stem}.json")
+        if args.farm:
+            if args.nodes:
+                sys.exit("--farm plays timed games (--st), not --nodes")
+            ref = args.ref or "HEAD"
+            state["ref"] = subprocess.run(["git", "rev-parse", "--verify", ref + "^{commit}"], cwd=KIT,
+                                          capture_output=True, text=True).stdout.strip()
+            if not state["ref"]:
+                sys.exit(f"unknown ref {ref}")
+            bench = subprocess.run([sys.executable, str(KIT / "tools" / "bench.py"), "--quiet", "--depth", "4"],
+                                   cwd=KIT, capture_output=True, text=True).stdout
+            state["nps_ref"] = int(re.search(r"(\d+) nodes/s", bench).group(1))
+            state["st"] = args.st
     N = state["N"]
     A = 0.1 * N
     params = state["params"]
     print(f"SPSA on {state['bot']}: {len(params)} parameters, {N} pairs, {args.pairs} per batch, "
           f"{'nodes=' + str(args.nodes) if args.nodes else 'st=' + str(args.st)}\nstate: {args.state}\n", flush=True)
 
+    if args.farm:
+        if args.resume:
+            args.st = state["st"]
+        while state["k"] < N:
+            groups, meta = [], []
+            for _ in range(args.farm_groups):
+                flips, plus, minus, ck = {}, {}, {}, {}
+                for name, p in params.items():
+                    c = p["c_end"] * N ** GAMMA
+                    ck[name] = c / (state["k"] + 1) ** GAMMA
+                    flips[name] = random.choice((-1, 1))
+                    lo, hi = p["min"], p["max"]
+                    cast = (lambda v: int(round(v))) if p["int"] else float
+                    plus[name] = cast(min(hi, max(lo, p["value"] + ck[name] * flips[name])))
+                    minus[name] = cast(min(hi, max(lo, p["value"] - ck[name] * flips[name])))
+                groups.append((plus, minus))
+                meta.append((flips, ck))
+            results = farm_wave(groups, args, state)
+            tot = [0, 0, 0]
+            for (flips, ck), res in zip(meta, results):
+                if res is None:
+                    continue
+                w, l, d = res
+                tot = [tot[0] + w, tot[1] + l, tot[2] + d]
+                k = state["k"]
+                for name, p in params.items():
+                    a_end = p["r_end"] * p["c_end"] ** 2
+                    ak = a_end * (A + N) ** ALPHA / (A + k + 1) ** ALPHA
+                    p["value"] = min(p["max"], max(p["min"], p["value"] + ak * (w - l) / ck[name] * flips[name]))
+                state["k"] = k + (w + l + d) // 2
+            if not any(results):
+                sys.exit("a whole wave failed: stopping (resume with --resume once the farm works)")
+            state["history"].append({"k": state["k"], "w": tot[0], "l": tot[1], "d": tot[2],
+                                     "values": {n: round(p["value"], 3) for n, p in params.items()}})
+            Path(args.state).write_text(json.dumps(state, indent=1))
+            shown = ", ".join(f"{n}={p['value']:.2f}" for n, p in params.items())
+            print(f"[{state['k']:>6}/{N}] +{tot[0]} ={tot[2]} -{tot[1]}  {shown}", flush=True)
     while state["k"] < N:
         k = state["k"]
         flips, plus, minus, ck = {}, {}, {}, {}
