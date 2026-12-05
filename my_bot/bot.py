@@ -130,11 +130,11 @@ GUARD_LOSS = 250
 
 
 # ===== CONSTANTS: EVAL =====
-USE_EVAL_A4 = False
-USE_EVAL_A5 = False
-USE_EVAL_A6 = False
-USE_EVAL_A7 = False
-USE_EVAL_A8 = False
+USE_EVAL_A4 = True
+USE_EVAL_A5 = True
+USE_EVAL_A6 = True
+USE_EVAL_A7 = True
+USE_EVAL_A8 = True
 PAWN_HASH_MAX = 1 << 15
 
 _SYMBOLS = "-PNBRQK"
