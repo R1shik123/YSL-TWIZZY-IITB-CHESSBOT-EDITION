@@ -1573,7 +1573,8 @@ def qsearch(board, alpha, beta, ply):
 
     turn = board.turn
     piece_type_at = board.piece_type_at
-    moves = list(board.generate_legal_captures())
+    # Pseudo-legal captures: legality is checked below, only for captures that survive pruning.
+    moves = list(board.generate_pseudo_legal_captures())
     promo_from = board.pawns & board.occupied_co[turn] & (chess.BB_RANK_7 if turn else chess.BB_RANK_2)
     if promo_from:                     # non-capturing queen promotions also change the material
         for m in board.generate_legal_moves(from_mask=promo_from):
@@ -1591,6 +1592,7 @@ def qsearch(board, alpha, beta, ply):
         scored.append((s, victim, attacker, capture, m))
     scored.sort(key=itemgetter(0), reverse=True)
 
+    king = blockers = None
     for _, victim, attacker, capture, m in scored:
         # Delta pruning: even winning this piece (plus a margin) can't reach alpha.
         if not m.promotion and stand + victim + DELTA_MARGIN < alpha:
@@ -1598,6 +1600,16 @@ def qsearch(board, alpha, beta, ply):
         # SEE pruning: a capture that loses material in the exchange is not worth searching.
         if USE_SEE and STANDARD and capture and attacker > victim and see(board, m) < 0:
             continue
+        if capture:                    # pseudo-legal: may leave our king in check (not in check here)
+            if not STANDARD:
+                if not board.is_legal(m):
+                    continue
+            else:
+                if king is None:
+                    king = board.king(turn)
+                    blockers = board._slider_blockers(king)
+                if not board._is_safe(king, blockers, m):
+                    continue
         board.push(m)
         try:
             s = -qsearch(board, -beta, -alpha, ply + 1)
