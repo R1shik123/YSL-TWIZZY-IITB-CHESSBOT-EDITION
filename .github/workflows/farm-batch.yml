@@ -21,7 +21,7 @@ on:
       value: {description: "st: SECONDS@NPS_REF (scaled by this runner's bench nodes/s); docker: SECONDS (not scaled); nodes: N or NA:NB (per-engine budgets)", required: true}
       pairs: {description: "game pairs per shard", default: "60", required: true}
       shards: {description: "parallel shards (1-32)", default: "16", required: true}
-      start: {description: "first opening index (1-based) of shard 0", default: "1", required: true}
+      start: {description: "first opening index (1-based) of shard 0; prefix t = starts_tune book, h = starts_holdout book (D1-061)", default: "1", required: true}
 permissions:
   contents: read
 jobs:
@@ -94,7 +94,9 @@ jobs:
           for o in $A_OPTS; do [[ "$o" =~ ^[A-Z][A-Z0-9_]*=[0-9.]+$ ]] || { echo "bad option $o"; exit 1; }; opts+=(--a-opt "$o"); done
           for o in $B_OPTS; do [[ "$o" =~ ^[A-Z][A-Z0-9_]*=[0-9.]+$ ]] || { echo "bad option $o"; exit 1; }; opts+=(--b-opt "$o"); done
           [[ "$ENGINE_A" =~ ^[A-Za-z0-9_./-]+$ && "$ENGINE_B" =~ ^[A-Za-z0-9_./-]+$ ]] || { echo "bad engine name"; exit 1; }
-          [[ "$PAIRS" =~ ^[0-9]+$ && "$START" =~ ^[0-9]+$ ]] || { echo "bad pairs/start"; exit 1; }
+          [[ "$PAIRS" =~ ^[0-9]+$ && "$START" =~ ^[th]?[0-9]+$ ]] || { echo "bad pairs/start"; exit 1; }
+          starts=""
+          case "$START" in t*) starts=tune; START=${START#t} ;; h*) starts=holdout; START=${START#h} ;; esac
           python tools/bench.py --quiet --depth 4 | tee bench.txt
           nps=$(sed -n 's/.* nodes, \([0-9]*\) nodes\/s.*/\1/p' bench.txt)
           case "$MODE" in
@@ -123,10 +125,11 @@ jobs:
               [ "$MODE" = nodes-adj ] && limit+=(--adjudicate) ;;
             *) echo "bad mode"; exit 1 ;;
           esac
+          [ -n "$starts" ] && [ "$book" = tools/books/chess960.epd ] && book=tools/books/chess960_$starts.epd
           size=$(grep -c . "$book")
           first=$(( ((START - 1 + SHARD * PAIRS) % size) + 1 ))
           python tools/sprt.py --a "$ENGINE_A" --b "$ENGINE_B" "${opts[@]}" --no-sprt --games $((2 * PAIRS)) \
-            --concurrency "$conc" --start "$first" --seed 1 "${limit[@]}" | tee sprt.txt
+            --concurrency "$conc" --start "$first" --seed 1 --book "$book" "${limit[@]}" | tee sprt.txt
           python - <<'EOF'
           import glob, json, os, re
           out = open("sprt.txt").read()

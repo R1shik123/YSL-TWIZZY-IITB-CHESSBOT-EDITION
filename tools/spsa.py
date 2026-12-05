@@ -72,11 +72,11 @@ def farm_wave(groups, args, state):
     import time
     from farm.farm import REPO
     gh = lambda *a: subprocess.run(["gh", *a], capture_output=True, text=True)
-    book = sum(1 for line in open(KIT / "tools" / "books" / "chess960.epd") if line.strip())
+    book = sum(1 for line in open(KIT / "tools" / "books" / "chess960_tune.epd") if line.strip())   # D1-061
     runs = []
     for i, (plus, minus) in enumerate(groups):
         fmt = lambda th: " ".join(f"{k}={round(v) if isinstance(v, int) else round(v, 4)}" for k, v in th.items())
-        start = random.randrange(book) + 1
+        start = f"t{random.randrange(book) + 1}"
         fields = {"ref": state["ref"], "a": state["bot"], "b": state["bot"], "a_opts": fmt(plus), "b_opts": fmt(minus),
                   "mode": "st2", "value": f"{args.st}@{state['nps_ref']}", "pairs": args.farm_pairs,
                   "shards": args.farm_shards, "start": start}

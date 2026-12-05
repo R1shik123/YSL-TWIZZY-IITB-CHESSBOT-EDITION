@@ -341,7 +341,7 @@ class Farm:
                 self.s["next"] += shards * pairs
             fields = {"ref": t["ref"], "a": t["a"], "b": t["b"], "a_opts": " ".join(a_opt),
                       "b_opts": " ".join(b_opt), "mode": mode, "value": value, "pairs": pairs,
-                      "shards": shards, "start": start}
+                      "shards": shards, "start": f"{ {'tune': 't', 'holdout': 'h'}.get(t.get('starts'), '')}{start}"}
             t0 = time.time()
             argv = ["workflow", "run", "farm-batch.yml", "-R", REPO, "--ref", "main"]
             for k, v in fields.items():
@@ -350,7 +350,7 @@ class Farm:
             run_id = None
             if r.returncode == 0:
                 # the run name carries engine B and both option sets, so tests started together don't swap runs
-                title = " ".join(f"farm {start} {t['ref']} {t['b']} [{fields['a_opts']}] [{fields['b_opts']}]".split())
+                title = " ".join(f"farm {fields['start']} {t['ref']} {t['b']} [{fields['a_opts']}] [{fields['b_opts']}]".split())
                 for _ in range(30):                       # the run shows up within seconds
                     if self.stop.wait(6):
                         break
@@ -516,6 +516,9 @@ def main():
     r.add_argument("--actions", action="store_true", help="also use GitHub Actions runners (public repo only)")
     r.add_argument("--actions-shards", type=int, default=0,
                    help="runners per wave (1-32); default 0 = sized to the free slots before every wave (p1-10)")
+    r.add_argument("--starts", choices=("all", "tune", "holdout"), default="all",
+                   help="D1-061: tune = starts_tune.txt (SPSA, datagen), holdout = starts_holdout.txt "
+                        "(confirmations, ladder); all = the whole 960 book")
     r.add_argument("--docker", action="store_true",
                    help="arena emulation on Actions (p1-12): each bot in its own container per game, 1 CPU, 256 MB, "
                         "real --st seconds (no nps scaling), 2 games per runner; needs --actions --only ''")
@@ -539,6 +542,10 @@ def main():
             sys.exit(f"unknown ref {args.ref}")
         mode = "timed" if args.st else "nodes"
         book = Path(args.book) if args.book else BOOKS[mode]
+        if args.starts != "all":                   # D1-061 seeded split: tuning vs confirmations/ladder
+            if mode != "timed" or args.book:
+                sys.exit("--starts tune|holdout is for timed runs on the default book")
+            book = KIT / "tools" / "books" / f"chess960_{args.starts}.epd"
         budgets = None
         if args.nps_scale:
             if not args.nodes:
@@ -565,7 +572,8 @@ def main():
                           "mode": mode, "st": args.st, "nodes": args.nodes, "elo0": args.elo0, "elo1": args.elo1,
                           "alpha": args.alpha, "beta": args.beta, "sprt": not args.no_sprt,
                           "max_games": args.max_games, "batch_pairs": args.batch_pairs,
-                          "adjudicate": args.adjudicate, "save_pgn": args.save_pgn, "ts": args.ts, "conc": args.actions_conc, "docker": args.docker, "book": args.book, "nps_ref": args.nps_ref, "ref": ref,
+                          "adjudicate": args.adjudicate, "save_pgn": args.save_pgn, "ts": args.ts, "conc": args.actions_conc, "docker": args.docker, "starts": args.starts,
+                          "book": args.book or (str(book) if args.starts != "all" else None), "nps_ref": args.nps_ref, "ref": ref,
                           "budgets": budgets},
                  "book_size": sum(1 for line in book.open() if line.strip()),
                  "next": 0, "counts": [0] * 5, "wdl": [0, 0, 0], "workers": {}, "nps": {},
