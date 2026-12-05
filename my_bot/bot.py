@@ -123,6 +123,9 @@ USE_FUT_TABLE = False     # p1-11: futility margin from FUT_M1..3
 USE_RAZOR = False         # p1-11: razoring at depth 1-2
 USE_THREAT_ORDER = False  # p1-11: quiet moves onto squares a cheaper enemy piece attacks go last
 USE_CONT_HIST = False     # p1-11: 1-ply continuation history in quiet ordering
+USE_QS_CHECKS = False     # p1-14: quiet checking moves in the first ply of quiescence (standard chess only)
+QS_CHECK_SEE = True       # ... skipping checks whose piece is simply lost (SEE < 0)
+QS_CHECK_MARGIN = 10000   # ... and only when stand-pat + this margin reaches alpha (10000 = always)
 
 # Root draw guard (BUILD_SPEC 4a): when winning by at least GUARD_SCORE, don't play a move that
 # draws at once if another root move scored within GUARD_LOSS of the best.
@@ -1569,9 +1572,11 @@ def order_moves(board, moves, ply):
     return [m for _, m in scored]
 
 
-def qsearch(board, alpha, beta, ply):
+def qsearch(board, alpha, beta, ply, qply=0):
     """Quiescence search: only captures and queen promotions, so the static evaluation
-    is never taken in the middle of an exchange. In check, every evasion is searched."""
+    is never taken in the middle of an exchange. In check, every evasion is searched.
+    qply counts plies inside quiescence; with USE_QS_CHECKS its first ply also tries quiet
+    checking moves, so a short check-then-capture tactic at the horizon isn't missed."""
     global NODES
     NODES += 1
     if NODES >= _CAP or _clock() > HARD:
@@ -1591,7 +1596,7 @@ def qsearch(board, alpha, beta, ply):
         for m in order_moves(board, moves, ply):
             board.push(m)
             try:
-                s = -qsearch(board, -beta, -alpha, ply + 1)
+                s = -qsearch(board, -beta, -alpha, ply + 1, qply + 1)
             finally:
                 board.pop()
             if s > best:
@@ -1619,7 +1624,7 @@ def qsearch(board, alpha, beta, ply):
         for m in board.generate_legal_moves(from_mask=promo_from):
             if m.promotion == chess.QUEEN and not board.is_capture(m):
                 moves.append(m)
-    if not moves:
+    if not moves and not (USE_QS_CHECKS and qply == 0 and STANDARD):
         return best
 
     scored = []
@@ -1651,7 +1656,7 @@ def qsearch(board, alpha, beta, ply):
                     continue
         board.push(m)
         try:
-            s = -qsearch(board, -beta, -alpha, ply + 1)
+            s = -qsearch(board, -beta, -alpha, ply + 1, qply + 1)
         finally:
             board.pop()
         if s >= beta:
@@ -1660,6 +1665,26 @@ def qsearch(board, alpha, beta, ply):
             best = s
             if s > alpha:
                 alpha = s
+
+    # Quiet checks, first quiescence ply only: the reply is searched with every evasion.
+    if USE_QS_CHECKS and qply == 0 and STANDARD and stand + QS_CHECK_MARGIN >= alpha:
+        cinfo = check_info(board)
+        for m in board.generate_legal_moves(board.occupied_co[turn], ~board.occupied):   # non-captures
+            if m.promotion or board.is_en_passant(m) or not gives_check(board, m, cinfo):   # those were searched above
+                continue
+            if QS_CHECK_SEE and see(board, m) < 0:
+                continue
+            board.push(m)
+            try:
+                s = -qsearch(board, -beta, -alpha, ply + 1, qply + 1)
+            finally:
+                board.pop()
+            if s >= beta:
+                return s
+            if s > best:
+                best = s
+                if s > alpha:
+                    alpha = s
     return best
 
 
