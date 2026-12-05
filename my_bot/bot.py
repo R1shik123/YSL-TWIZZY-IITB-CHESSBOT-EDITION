@@ -1026,6 +1026,14 @@ W = {
     'TEMPO': 5,
 }
 
+# Percent scales on whole evaluation terms (A1 D1-066), for SPSA #2: 100 = the weights above unchanged.
+# TEMPO (the side-to-move bonus) is also a tunable module constant, set from the weights at import.
+EVAL_SCALE_MOB = 100       # piece mobility (A5)
+EVAL_SCALE_KING = 100      # king attack: pieces hitting the zone around the enemy king (A5)
+EVAL_SCALE_PAWNS = 100     # doubled and isolated pawns (A4)
+EVAL_SCALE_PASSED = 100    # passed pawns (A4)
+EVAL_SCALE_SHELTER = 100   # pawn shelter in front of the king (A6)
+
 
 # ===== EVALUATION =====
 
@@ -1093,15 +1101,16 @@ def _pawn_terms(wp, bp):
     isolated = (wp & ~_adjacent(wf)).bit_count() - (bp & ~_adjacent(bf)).bit_count()
     mg = doubled * _DOUBLED[0] + isolated * _ISOLATED[0]
     eg = doubled * _DOUBLED[1] + isolated * _ISOLATED[1]
+    pmg = peg = 0                                   # passed pawns, kept apart for EVAL_SCALE_PASSED
     for sq in chess.scan_forward(wp & ~(bfront | _adjacent(bfront))):
         rank = sq >> 3
-        mg += _PASSED_MG[rank]
-        eg += _PASSED_EG[rank]
+        pmg += _PASSED_MG[rank]
+        peg += _PASSED_EG[rank]
     for sq in chess.scan_forward(bp & ~(wfront | _adjacent(wfront))):
         rank = 7 - (sq >> 3)
-        mg -= _PASSED_MG[rank]
-        eg -= _PASSED_EG[rank]
-    saved = (mg, eg, ~(wf | bf) & _FULL, bf & ~wf, wf & ~bf)
+        pmg -= _PASSED_MG[rank]
+        peg -= _PASSED_EG[rank]
+    saved = (mg, eg, pmg, peg, ~(wf | bf) & _FULL, bf & ~wf, wf & ~bf)
     if len(PAWN_HASH) > PAWN_HASH_MAX:
         PAWN_HASH.clear()
     PAWN_HASH[key] = saved
@@ -1168,9 +1177,8 @@ def _mobility(board, own, enemy_pawn_attacks, enemy_king):
 
     mg = _MOB_MG[2] * knight + _MOB_MG[3] * bishop + _MOB_MG[4] * rook + _MOB_MG[5] * queen
     eg = _MOB_EG[2] * knight + _MOB_EG[3] * bishop + _MOB_EG[4] * rook + _MOB_EG[5] * queen
-    if attackers >= 2:
-        mg += min(500, units * units // 4)
-    return mg, eg
+    king = min(500, units * units // 4) if attackers >= 2 else 0
+    return mg, eg, king
 
 
 def _shelter_masks(color, sq):
@@ -1262,10 +1270,11 @@ def evaluate(board):
     if USE_EVAL_A4 or USE_EVAL_A5 or USE_EVAL_A6 or USE_EVAL_A7:
         wp, bp = board.pawns & occ_w, board.pawns & occ_b
         if USE_EVAL_A4 or USE_EVAL_A7:
-            pawn_mg, pawn_eg, open_files, semi_w, semi_b = _pawn_terms(wp, bp)
+            pawn_mg, pawn_eg, pass_mg, pass_eg, open_files, semi_w, semi_b = _pawn_terms(wp, bp)
             if USE_EVAL_A4:
-                mg += pawn_mg
-                eg += pawn_eg
+                # x * S // 100 is exactly x at S = 100, so the default scales change nothing
+                mg += pawn_mg * EVAL_SCALE_PAWNS // 100 + pass_mg * EVAL_SCALE_PASSED // 100
+                eg += pawn_eg * EVAL_SCALE_PAWNS // 100 + pass_eg * EVAL_SCALE_PASSED // 100
             if USE_EVAL_A7:
                 bishops = board.bishops
                 pair = ((bishops & occ_w).bit_count() >= 2) - ((bishops & occ_b).bit_count() >= 2)
@@ -1283,12 +1292,12 @@ def evaluate(board):
             if USE_EVAL_A5:
                 wa = (((wp & ~_FILE_A) << 7) | ((wp & ~_FILE_H) << 9)) & _FULL
                 ba = ((bp & ~_FILE_A) >> 9) | ((bp & ~_FILE_H) >> 7)
-                wm, we = _mobility(board, occ_w, ba, bk)
-                bm, be = _mobility(board, occ_b, wa, wk)
-                mg += wm - bm
-                eg += we - be
+                wm, we, wka = _mobility(board, occ_w, ba, bk)
+                bm, be, bka = _mobility(board, occ_b, wa, wk)
+                mg += (wm - bm) * EVAL_SCALE_MOB // 100 + (wka - bka) * EVAL_SCALE_KING // 100
+                eg += (we - be) * EVAL_SCALE_MOB // 100
             if USE_EVAL_A6:
-                mg += _shelter(chess.WHITE, wk, wp) - _shelter(chess.BLACK, bk, bp)
+                mg += (_shelter(chess.WHITE, wk, wp) - _shelter(chess.BLACK, bk, bp)) * EVAL_SCALE_SHELTER // 100
                 rights = board.castling_rights
                 mg += _CASTLE_RIGHTS * ((rights & chess.BB_RANK_1).bit_count()
                                         - (rights & chess.BB_RANK_8).bit_count())
