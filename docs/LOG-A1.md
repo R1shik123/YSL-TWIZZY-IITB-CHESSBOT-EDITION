@@ -256,3 +256,10 @@ Decisions
 - D1-054 Self-play learning loop (data -> Texel with self-distilled labels -> SPSA -> SPRT -> ladder),
   2-3 cycles. Elo ladder vs Stockfish 1400/1600/1800/2000 in parallel with a logistic fit (the WhatsApp
   binary-search idea, cheaper).
+
+### 6 Dec, Stockfish labels: user decision
+- D1-055 The user accepts the grey-area risk: Texel round 2 may use Stockfish-scored positions as labels
+  (offline only; only our own fitted numbers ship in bot.py). Conditions: (1) disclose it in
+  my_bot/README.md and docs/ENGINE.md ("evaluation weights tuned offline on positions scored by
+  Stockfish") so the organisers can object before results are final and the viva story is honest;
+  (2) keep the self-distilled weights as a ready fallback in versions/ in case the organisers object.
