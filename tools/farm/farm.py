@@ -283,6 +283,8 @@ class Farm:
             out = subprocess.run([sys.executable, "tools/bench.py", "--quiet", "--depth", "4"], cwd=KIT,
                                  capture_output=True, text=True).stdout
             self.s["nps"]["local-ref"] = int(NPS.search(out).group(2))
+            if self.s["nps"]["local-ref"] < 15000:   # a busy machine would make every timed game far too short
+                sys.exit(f"reference {self.s['nps']['local-ref']} nodes/s: this machine is busy; pass --nps-ref")
         return self.s["nps"]["local-ref"]
 
     def free_slots(self, own):

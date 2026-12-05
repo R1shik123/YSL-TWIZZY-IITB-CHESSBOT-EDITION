@@ -146,6 +146,8 @@ def main():
     ap.add_argument("--farm-shards", type=int, default=4, help="runners per perturbation (2 games each at a time)")
     ap.add_argument("--farm-pairs", type=int, default=8, help="game pairs per runner")
     ap.add_argument("--save-pgn", action="store_true", help="--farm: keep every game (training data)")
+    ap.add_argument("--nps-ref", type=int, help="--farm: reference nodes/s for the ts2 time scaling (default: bench "
+                    "here; pass it whenever this machine is busy, or the games get far too little time)")
     ap.add_argument("--ref", help="--farm: commit the runners play (default local HEAD; must be pushed)")
     args = ap.parse_args()
 
@@ -174,9 +176,11 @@ def main():
                                           capture_output=True, text=True).stdout.strip()
             if not state["ref"]:
                 sys.exit(f"unknown ref {ref}")
-            bench = subprocess.run([sys.executable, str(KIT / "tools" / "bench.py"), "--quiet", "--depth", "4"],
+            bench = "" if args.nps_ref else subprocess.run([sys.executable, str(KIT / "tools" / "bench.py"), "--quiet", "--depth", "4"],
                                    cwd=KIT, capture_output=True, text=True).stdout
-            state["nps_ref"] = int(re.search(r"(\d+) nodes/s", bench).group(1))
+            state["nps_ref"] = args.nps_ref or int(re.search(r"(\d+) nodes/s", bench).group(1))
+            if state["nps_ref"] < 15000:
+                sys.exit(f"reference {state['nps_ref']} nodes/s looks like a busy machine: pass --nps-ref")
             state["st"] = args.st
     N = state["N"]
     A = 0.1 * N
