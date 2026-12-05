@@ -198,3 +198,9 @@ Decisions
 - D1-045 Margin calibration redone on the new eval (174 positions): RFP 5% tail -71/-111/-116/-134,
   futility 95% tail +222/+306/+302/+327 at depths 1-4. p1-11 tables updated: RFP 90/120/130/140/150/160,
   FUT 220/300/310, razor 220/300.
+
+### 5 Dec, C5 result (B1, docs/TESTING_CALIBRATION.md 220bc8f)
+- D1-046 Farm stays at 2 timed games per 4-vCPU runner. 3 and 4 per runner kept every move in time
+  (slowest 0.181 / 0.200 s) but cut median nodes per move by 27% / 38% (7413 -> 5447 / 4573): test games
+  would be weaker than arena games. Realism wins over volume. Measured 4194 timed games/h on 16 runners
+  (~260 per runner-hour): ~4.7k/h for an 18-runner lane, ~8.4k/h for 32 runners when the other lane idles.
