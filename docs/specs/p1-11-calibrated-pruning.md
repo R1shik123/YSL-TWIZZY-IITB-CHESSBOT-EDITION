@@ -20,6 +20,18 @@ Owner: B1. Tests: timed st 0.25, ts2 protocol (scaled margin), [0, 20], one flag
   cuts wrong) and needlessly timid at depth >= 3; futility 120*d is too aggressive at depth 1
   (95% quantile 197) and timid at depth 3.
 
+
+## UPDATE 5 Dec: recalibrated on the NEW evaluation (main with A4-A8 on, 174 positions)
+| depth | fit | sigma | (v_d - static) 5% / 10% / 90% / 95% |
+|---|---|---|---|
+| 1 | 1.01*static + 28 | 112 | -71 / -29 / +114 / +222 |
+| 2 | 1.08*static + 35 | 129 | -111 / -48 / +137 / +306 |
+| 3 | 1.13*static + 31 | 138 | -116 / -74 / +180 / +302 |
+| 4 | 1.15*static + 43 | 154 | -134 / -71 / +186 / +327 |
+The downside tail (RFP) got slightly tighter, the upside tail (futility, razoring) wider. USE THESE:
+RFP_M1..RFP_M6 = 90, 120, 130, 140, 150, 160; FUT_M1..FUT_M3 = 220, 300, 310;
+RAZOR_M1, RAZOR_M2 = 220, 300. (The tables above in section 1 were for the old evaluation.)
+
 ## 1. Calibrated margins (USE_RFP_TABLE, USE_FUT_TABLE; tunables per depth for SPSA later)
 - RFP margin by depth (no `improving` adjustment): RFP_M1..RFP_M6 = 110, 130, 140, 150, 165, 180.
 - Futility margin by depth: FUT_M1..FUT_M3 = 200, 230, 300.

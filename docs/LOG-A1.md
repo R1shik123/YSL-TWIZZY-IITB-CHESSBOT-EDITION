@@ -189,3 +189,12 @@ Decisions
   ($23.92 shown as 100% off); included compute used $3.26 (private-period minutes + Codespaces).
   p1-10 updated: account slot limit 40 (datagen 4, A3 4, lanes up to 16 each when both test).
   If the repo goes private, Actions draws on the $18 credit (~3,000 Linux minutes) and then stops.
+
+### 5 Dec, A4-A8 on main (B2, ef22270): T-a timed ts1 [0, 20] H1 +76.9 +/- 28.3 (496 g, 0 time losses)
+- The evaluation was the bottleneck, as the game analysis suggested. bench now 133480 nodes at 38.9k
+  n/s (v3: 260911 at ~60-70k): heavier eval, fewer nodes per depth.
+- D1-044 B1's queue restarts at current main after the RFP ablation (search features must be judged on
+  the evaluation we will submit). Record the base commit in every CHANGELOG line.
+- D1-045 Margin calibration redone on the new eval (174 positions): RFP 5% tail -71/-111/-116/-134,
+  futility 95% tail +222/+306/+302/+327 at depths 1-4. p1-11 tables updated: RFP 90/120/130/140/150/160,
+  FUT 220/300/310, razor 220/300.
