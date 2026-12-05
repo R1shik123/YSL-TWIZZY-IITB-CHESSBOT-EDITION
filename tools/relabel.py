@@ -20,6 +20,19 @@ ZERO_HISTORY = (0,) * 64
 BOT = EMPTY_TT = EMPTY_CONT = None
 
 
+class IterationResult(dict):
+    """Keep the score recorded when iterative deepening publishes a finished depth."""
+
+    completed_score = None
+    completed_depth = ""
+
+    def __setitem__(self, key, value):
+        super().__setitem__(key, value)
+        if key == "depth":
+            self.completed_score = self.get("score")
+            self.completed_depth = value
+
+
 def init_worker(path, nodes):
     global BOT, EMPTY_TT, EMPTY_CONT
     BOT = load_bot(path)
@@ -44,15 +57,15 @@ def label_row(row):
             counter[:] = ZERO_HISTORY
         if EMPTY_CONT is not None:
             BOT.CONT[:] = EMPTY_CONT
-        result = {"move": moves[0]}
+        result = IterationResult(move=moves[0])
         try:
             BOT.search(board, moves, result, INF, INF)
         except BOT.OutOfTime:
             pass
-        value = result.get("score")
+        value = result.completed_score
         if isinstance(value, int) and abs(value) < BOT.MATE_BOUND:
             score = value if board.turn else -value
-        depth = result.get("depth", "")
+        depth = result.completed_depth
     row["score_game"], row["score"], row["depth"] = row["score"], score, depth
     return row
 
