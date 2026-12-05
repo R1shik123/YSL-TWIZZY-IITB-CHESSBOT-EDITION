@@ -129,3 +129,13 @@ Decisions
   cap (misses it): p1-08 fix via outcome() first. Docstring update for the viva.
 - For A2/B2: the A4-A8 eval code is verified correct (symmetric, parity, no variant crashes): the
   earlier negatives were test conditions, so re-run them timed.
+
+### 5 Dec, Stockfish game analysis (tools/analyze_games.py, spec p1-09)
+- D1-036 New tool: per-move lost win chance (lichess Win% formula, lichess thresholds), features per
+  move, categories ranked by total loss, mistakes exported as a bm/am EPD regression suite.
+- First look, 6 games v3 vs stockfish1500 at 0.25 s: 1/6. 3.0 win% lost per move; 77% of the loss in
+  the middlegame, 72% from quiet moves, 0.4 blunders per 100 moves. Looks like positional bleeding
+  (evaluation) more than tactics (search). Scale to ~300 games before concluding (p1-09).
+- For A2: an eval-bias mode (Stockfish cp minus our static eval on quiet positions, regressed on
+  tools/features.py coefficients) would show which terms are mis-weighted; it is diagnostics, so it
+  doesn't depend on the organisers' answer about engine-labelled training data.

@@ -111,3 +111,16 @@ every hyperthread and any machine. Confirm at `--st 0.25` before merging. `--adj
 screening only. Every UPPERCASE int/float/bool in the bot is a UCI option (`option.NAME=VALUE`).
 `spsa.py` tunes them (fishtest-style SPSA, state saved after every batch, `--resume`).
 `datagen.py` writes fast Chess960 games with scores, then quiet positions as `fen,result,score`.
+
+## analyze_games.py (Stockfish analysis of our games: patterns in our mistakes)
+
+```bash
+python tools/analyze_games.py runs/*.pgn --bot my_bot --depth 12      # report.md, moves.csv, mistakes.epd
+python tools/epd_test.py --epd runs/analysis/<stamp>/mistakes.epd --nodes 10000   # does a fix solve OUR past mistakes?
+```
+Every move we played is scored by Stockfish before and after, as lost win chance (lichess formula;
+inaccuracy >= 10, mistake >= 20, blunder >= 30 points). Each move gets features (phase, material,
+move kind, piece, Stockfish's preferred kind, material left hanging net of what we captured, missed
+capture/fork/mate, allowed mate, king shelter, our own score and depth from the PGN comment) and the
+report ranks every category by TOTAL win chance lost. mistakes.epd turns our mistakes into a
+regression suite. Local tooling only.
