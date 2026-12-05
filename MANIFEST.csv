@@ -10,3 +10,4 @@ ladder-1800,ladder,238798a,stockfish1800,ts2,all,304,2026-12-05,games/ladder/238
 ladder-2000,ladder,238798a,stockfish2000,ts2,all,304,2026-12-05,games/ladder/238798a/20261205/ladder-2000.pgn.gz,
 p12-a,calib,55cf8f9,my_bot,docker,all,608,2026-12-05,games/calib/55cf8f9/20261205/p12-a.pgn.gz,
 p12-b,calib,55cf8f9,"my_bot[HARD_STOP=0.8,HARD_MARGIN=0.05]",docker,all,608,2026-12-05,games/calib/55cf8f9/20261205/p12-b.pgn.gz,
+lichess-20261205-2255,lichess,2dbf29b,lichess-bots-and-humans,docker,all,2,2026-12-05,games/lichess/2dbf29b/20261205/lichess-20261205-2255.pgn.gz,"Actions lichess-bot.yml 0.25 s/move, main at dispatch"
