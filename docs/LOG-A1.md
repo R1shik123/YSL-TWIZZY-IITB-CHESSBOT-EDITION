@@ -226,3 +226,10 @@ Decisions
 - D1-050 Response: fit parameters to our regime by self-play (SPSA on the farm tonight, p1-13), keep
   calibrating margins from data (p1-11), finish eval tuning (A2 Texel), take the free time budget (p1-12).
   Neural RL is banned (networks) and impossible in 6 days; SPSA/Texel are the allowed learning.
+
+### 5 Dec night, protocol v2 (user): FIT BEFORE TEST
+- D1-051 docs/PROTOCOL.md: measure -> fit on the accuracy oracle (no games) -> gate -> timed SPRT ->
+  joint SPSA. tools/oracle.py built and tested (60-position oracle, paired RFP on/off at 0.25 s:
+  +0.00 +/- 0.09 win% per move: too small a set, the real one is 1500 positions). The oracle must
+  reproduce three known results before use. I own the mistake: I sent unfitted textbook settings
+  (LMP, PVS, RFP 90*d) to the farm.

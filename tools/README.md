@@ -124,3 +124,11 @@ move kind, piece, Stockfish's preferred kind, material left hanging net of what 
 capture/fork/mate, allowed mate, king shelter, our own score and depth from the PGN comment) and the
 report ranks every category by TOTAL win chance lost. mistakes.epd turns our mistakes into a
 regression suite. Local tooling only.
+
+## oracle.py (fit a feature to our conditions before any game test; docs/PROTOCOL.md)
+
+```bash
+python tools/oracle.py build runs/*.pgn --positions 1500 --depth 10        # once: Stockfish scores every legal move
+python tools/oracle.py score --opt RFP_MARGIN=120 --vs-opt RFP_MARGIN=90   # paired, at the real 0.25 s limit
+```
+Mean win% lost per move vs Stockfish's best, blunder counts, and a paired difference with a 95% interval.

@@ -37,6 +37,8 @@ Daily at 22:00 IST: integration test, main vs yesterday's milestone at st=0.25 (
 
 ## The feature pipeline (every idea goes through all stages)
 
+SUPERSEDED 5 Dec by docs/PROTOCOL.md (fit before test). Read that first.
+
 PROPOSED (architect, with the evidence) -> SPECIFIED (`docs/specs/...`: exact behaviour, where in the
 code, flag name, acceptance) -> BUILT behind a flag on a branch -> VERIFIED (check_bot, bench, self-tests)
 -> SCREENED (node SPRT) -> CONFIRMED (time SPRT) -> MERGED -> TUNED (SPSA/Texel later) -> DOCUMENTED
