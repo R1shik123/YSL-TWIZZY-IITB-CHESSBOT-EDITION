@@ -16,3 +16,4 @@ rejected PVS (code kept behind the flag): H0 Elo -13.8 +/- 10.6 (2848 games)
 v3 = v2 + NMP + RFP + FUT: confirmed st 0.25 timed on Actions vs versions/v2.py [0, 20]: H1 Elo +12.8 +/- 7.9, nElo +14.3, 5952 games, 0 time losses, slowest move 0.211 s
 ts1 p1-07 LMR + IIR (conservative LMR: quiets, depth >= 3, after 3/2 moves, R <= 1 below depth 6, never killers or checks): st 0.25 vs main H1, Elo +28.3 +/- 15.3, nElo +32.8, 1488 games -> USE_LMR/USE_IIR default True, bench 129092
 ts1 calibration RFP only vs v2 (p1-07): H0, Elo -33.7 +/- 28.8, 496 games (screen said +67.9)
+v4 = main 5af38cb (v3 + p1-08 fixes + LMR/IIR + eval A4-A8, p1-11 code off): fixed reference for confirmations; bench 133480 nodes, 33.9k nodes/s, selftest 12/12
