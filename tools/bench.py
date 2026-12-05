@@ -31,6 +31,12 @@ SELFTEST = [
     ("mate on the 100th quiet half-move", "6k1/5ppp/8/8/8/8/8/R5K1 w - - 99 120", "a1a8"),
 ]
 
+# Root draw guard (p1-08): (name, FEN, move, does it end the game in a draw at once?).
+DRAW_CASES = [
+    ("mate on the 100th half-move is a win, not a draw", "6k1/5ppp/8/8/8/8/8/R5K1 w - - 99 120", "a1a8", False),
+    ("the 200th ply is a draw", "8/8/8/4k3/8/8/4K3/4R3 b - - 0 100", "e5d5", True),
+]
+
 # SEE cases from BUILD_SPEC Appendix C: (name, FEN with white to move, capture, exact SEE value).
 SEE_CASES = [
     ("rook takes an undefended pawn", "4k3/8/8/4p3/8/8/8/4R1K1 w - - 0 1", "e1e5", 100),
@@ -55,6 +61,13 @@ def selftest(path):
         print(f"  {'OK  ' if ok else 'FAIL'}  {name}: played {move.uci()}, want {want}")
     total = len(SELFTEST)
     bot = load_bot(path)
+    if hasattr(bot, "_draws_at_once"):
+        for name, fen, uci, want in DRAW_CASES:
+            got = bot._draws_at_once(chess960_board(fen), chess.Move.from_uci(uci))
+            ok = got == want
+            fails += not ok
+            total += 1
+            print(f"  {'OK  ' if ok else 'FAIL'}  draw guard, {name}: {got}, want {want}")
     if hasattr(bot, "see"):
         for name, fen, uci, want in SEE_CASES:
             got = bot.see(chess960_board(fen), chess.Move.from_uci(uci))

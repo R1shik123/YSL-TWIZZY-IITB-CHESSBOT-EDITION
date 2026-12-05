@@ -1,10 +1,23 @@
 """
-YSL TWIZZY: Chessbot League 2026 bot.
+YSL TWIZZY: Chessbot League 2026 bot (v3 + p1-08 fixes).
 
-STATUS: Phase 1 core engine (BUILD_SPEC.md): iterative deepening alpha-beta with
-quiescence, transposition table, move ordering, repetition/draw handling, and a
-tapered material + piece-square evaluation. Pruning (Phase 2) and the richer
-evaluation (Phase 3) come next.
+STATUS (each switch is an UPPERCASE flag; ON only after a timed SPRT accepted it):
+  Search, ON: iterative deepening fail-soft alpha-beta, quiescence (captures, queen
+    promotions, all evasions in check, delta pruning), transposition table (2^18 entries,
+    int moves, kept for the game), ordering (TT move, MVV-LVA, 2 killers, history),
+    check extension, mate-distance pruning, repetition / 50-move / 200-ply draws with
+    contempt, null move (USE_NMP), reverse futility (USE_RFP), futility (USE_FUT).
+    v3 = v2 + those three: +12.8 +/- 7.9 Elo at 0.25 s (5952 games).
+  Search, OFF: late move pruning (USE_LMP: collapses, it prunes real quiet refutations at
+    our depth 4-6); PVS (USE_PVS: -13.8 +/- 10.6 Elo); LMR + IIR, SEE, aspiration windows
+    (USE_LMR, USE_IIR, USE_SEE, USE_ASP: in the timed test queue).
+  Evaluation, ON: tapered material + piece-square tables built from formulas at import,
+    tempo. OFF: pawn structure, mobility and king attack, king shelter, bishop pair / rook
+    files / development, endgame rules: mop-up and "can't win" scaling (USE_EVAL_A4..A8:
+    rejected in tests the harness audit voided; being re-tested).
+  Safety: stop at min(70% of the limit, limit - 0.095 s); root draw guard (don't throw a
+    win away with a move that draws at once); forced moves search the reply instead;
+    generic rules mode (board.outcome() at every node) when the board isn't standard.
 
 What this file must respect (problem statement + starter kit):
   * get_move(board, time_limit) returns a chess.Move from board.legal_moves.
@@ -18,8 +31,12 @@ What this file must respect (problem statement + starter kit):
   * Only this file is submitted: standard library, chess and numpy only; no
     threads, no files, no prints in the final version.
 
-File layout (docs/PLAN.md): CONSTANTS: SEARCH (B1), CONSTANTS: EVAL (B2),
-EVALUATION (B2), SEARCH (B1), ENTRY POINT (B1).
+File layout (docs/PLAN.md), one job per section:
+  CONSTANTS: SEARCH (B1)  limits, search tunables and feature flags (all UCI options in tests)
+  CONSTANTS: EVAL (B2)    evaluation weights and flags
+  EVALUATION (B2)         evaluate(board): side to move's view, colour-symmetric
+  SEARCH (B1)             tables, ordering, SEE, qsearch, negamax, root, iterative deepening
+  ENTRY POINT (B1)        get_move(): deadline, draw guard, forced moves, safe fallback
 """
 
 import gc
@@ -994,11 +1011,14 @@ def bench_search(board, depth):
 
 def _draws_at_once(board, m):
     """Does playing m end the game in a draw right away (stalemate, dead position,
-    threefold repetition, 50-move rule)?"""
+    threefold repetition, 50-move rule, 200-ply limit)? A decisive ending comes first: a
+    mate on the move that reaches a limit still wins (the referee checks mate first)."""
     b = board.copy()
     b.push(m)
-    return (b.is_stalemate() or b.is_insufficient_material() or b.is_repetition(3)
-            or b.halfmove_clock >= 100)
+    o = b.outcome()                    # mate, stalemate, insufficient material, variant ends
+    if o is not None:
+        return o.winner is None
+    return b.is_repetition(3) or b.halfmove_clock >= 100 or b.ply() >= 200
 
 
 def _draw_guard(board, move, score):
