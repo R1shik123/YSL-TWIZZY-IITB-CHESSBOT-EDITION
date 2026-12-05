@@ -7,14 +7,15 @@ From now on no feature reaches a game test before it has been fitted to OUR cond
 1. MEASURE (architect, sandbox): the statistics the feature depends on, in our engine: eval error per
    depth (calibration), where cutoffs happen in the move list, node counts per depth, cost per node,
    how often the feature would fire. Output: a design with parameters derived from the numbers.
-2. FIT (builder, no games): tools/oracle.py scores the bot at the real 0.25 s limit on ~1500 real
-   positions from our games, where Stockfish has scored every legal move once. Sweep or SPSA the
-   feature's parameters on the oracle (paired comparison, minutes per setting), plus bench (time to
-   depth) and tactics (WAC + our mistakes.epd). Pick the best setting.
-3. GATE: only a setting that beats the baseline on the oracle (A - B < 0 with its 95% interval) and
-   keeps tactics goes to a timed SPRT on the farm ([0, 20], ts2). Otherwise back to 1 with the data.
+2. FIT (builder, no games): bench (nodes/s and time to depth), tactics at fixed nodes (WAC + our own
+   mistakes.epd + the king-danger positions from lichess losses). Sweep the feature's parameters on
+   these and pick the best setting. Parameters that need games are fitted by game SPSA (p1-13).
+3. GATE: only a setting that keeps bench speed within its cost, keeps WAC within noise and improves
+   or keeps our mistakes.epd goes to a timed SPRT on the farm (ts2, holdout starts; [0, 20], or [0, 10]
+   for promising-but-undecided changes). Otherwise back to 1 with the data.
 4. DECIDE: the SPRT is the only keep/drop judge. A failed SPRT sends the feature back to 1 with what we
    learned; never re-run the same setting.
 5. JOINT TUNE: after features land, overnight SPSA in real games retunes all parameters together.
-The oracle itself must first rank known results correctly (A4-A8 on vs off: big gain; RFP on vs off
-on the new eval: gain; LMP on: big loss). If it can't, we fix the oracle before using it.
+The accuracy oracle (tools/oracle.py) is retired as a fitting tool (D1-067): it failed validation twice
+(5 Dec timed; 6 Dec deterministic, spread >= 5: A4-A8 and RFP not significant, LMR+IIR in the wrong
+direction). It may still flag catastrophes (LMP came out clearly worse both times).
