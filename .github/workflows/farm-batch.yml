@@ -8,7 +8,7 @@
 # slowest move, CPU model, bench nodes/s, 1 day) and the shard's PGN (3 days, p1-09). Never code.
 # No secrets, read-only token, no PR triggers.
 name: farm-batch
-run-name: "farm ${{ inputs.start }} ${{ inputs.ref }}"
+run-name: "farm ${{ inputs.start }} ${{ inputs.ref }} ${{ inputs.b }} [${{ inputs.a_opts }}] [${{ inputs.b_opts }}]"   # unique per test: farm.py finds its run by this name
 on:
   workflow_dispatch:
     inputs:

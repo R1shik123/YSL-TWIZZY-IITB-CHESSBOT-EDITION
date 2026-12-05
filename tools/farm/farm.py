@@ -347,7 +347,8 @@ class Farm:
             r = self.gh(*argv)
             run_id = None
             if r.returncode == 0:
-                title = f"farm {start} {t['ref']}"
+                # the run name carries engine B and both option sets, so tests started together don't swap runs
+                title = " ".join(f"farm {start} {t['ref']} {t['b']} [{fields['a_opts']}] [{fields['b_opts']}]".split())
                 for _ in range(30):                       # the run shows up within seconds
                     if self.stop.wait(6):
                         break
@@ -355,7 +356,7 @@ class Farm:
                                   "--json", "databaseId,displayTitle,createdAt")
                     for run in json.loads(lst.stdout or "[]"):
                         created = dt.datetime.fromisoformat(run["createdAt"].replace("Z", "+00:00")).timestamp()
-                        if run["displayTitle"] == title and created >= t0 - 30:   # not an older run's twin
+                        if " ".join(run["displayTitle"].split()) == title and created >= t0 - 30:   # not an older run's twin
                             run_id = run["databaseId"]
                             break
                     if run_id:
