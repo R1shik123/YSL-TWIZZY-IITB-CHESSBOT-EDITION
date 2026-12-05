@@ -54,7 +54,7 @@ def main():
     state = OUT / "last.json"
     since = json.loads(state.read_text())["since"] if state.exists() else 0
     url = (f"https://lichess.org/api/games/user/{user}?perfType=chess960&clocks=true&evals=false"
-           f"&opening=false&sort=dateAsc&since={since + 1}&lastFen=false")
+           f"&opening=false&sort=dateAsc&since={since + 1000 if since else 0}&lastFen=false")   # UTCTime has 1 s steps
     pgn = get(url, tok, "application/x-chess-pgn")
     games = [g for g in pgn.split("\n\n\n") if g.strip()]
     if not games:

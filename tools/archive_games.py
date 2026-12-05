@@ -72,7 +72,7 @@ def main():
     out, n = [], 0
     for f in files:
         text = open(f, encoding="utf-8", errors="replace").read()
-        for g in re.split(r"\n\s*\n(?=\[Event )", text):
+        for g in re.split(r"\n\s*\n(?=\[\w+ \")", text):    # a blank line, then a header tag: next game
             if "[Event " not in g:
                 continue
             fen = re.search(r'\[FEN "([^"]*)"\]', g)
