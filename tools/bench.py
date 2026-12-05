@@ -5,6 +5,7 @@
     python tools/bench.py --eval          # also microseconds per evaluate() call
     python tools/bench.py --bot versions/v2.py
     python tools/bench.py --selftest      # behaviour cases that must pass (exit code 1 if not)
+    python tools/bench.py --nps-only --opt USE_RFP=1   # just "nps: N" for these options (--nps-scale)
 
 Each position is searched by a freshly imported bot (empty tables) through its
 bench_search(board, depth), so the node count depends only on the code: a speed-only
@@ -42,6 +43,23 @@ def selftest(path):
     return fails
 
 
+def apply_opts(bot, opts):
+    """NAME=VALUE strings -> module constants, converted like tools/uci_bot.py does."""
+    for o in opts:
+        name, text = o.split("=", 1)
+        old = getattr(bot, name)
+        if type(old) is bool:
+            value = text.strip().lower() in ("1", "true", "yes", "on")
+        elif type(old) is int:
+            value = int(round(float(text)))
+        else:
+            value = float(text)
+        setattr(bot, name, value)
+    hook = getattr(bot, "on_options_changed", None)
+    if opts and callable(hook):
+        hook()
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--bot", default="my_bot", help="bot folder or .py file (default: my_bot)")
@@ -49,14 +67,20 @@ def main():
     ap.add_argument("--eval", action="store_true", help="also time evaluate() (microseconds per call)")
     ap.add_argument("--quiet", action="store_true", help="only the summary line")
     ap.add_argument("--selftest", action="store_true", help="only the behaviour cases; exit 1 on a miss")
+    ap.add_argument("--opt", action="append", default=[], metavar="NAME=VALUE",
+                    help="set a bot constant before searching, like a UCI option (repeatable)")
+    ap.add_argument("--nps-only", action="store_true", help="print only 'nps: N' (for sprt.py --nps-scale)")
     args = ap.parse_args()
 
     path = resolve_bot(args.bot)
     if args.selftest:
         sys.exit(1 if selftest(path) else 0)
+    if args.nps_only:
+        args.quiet = True
     total_nodes, total_time = 0, 0.0
     for name, fen in BENCH:
         bot = load_bot(path)
+        apply_opts(bot, args.opt)
         board = chess960_board(fen)
         t = time.perf_counter()
         move, score, nodes = bot.bench_search(board, args.depth)
@@ -66,6 +90,9 @@ def main():
         if not args.quiet:
             print(f"  {name:20s} {move.uci():6s} {score:7d} {nodes:9d} nodes {dt:6.2f} s")
     nps = int(total_nodes / total_time) if total_time else 0
+    if args.nps_only:
+        print(f"nps: {nps}")
+        return
     print(f"bench: {total_nodes} nodes, {nps} nodes/s, {total_time:.2f} s  (depth {args.depth} on {len(BENCH)} positions)")
 
     if args.eval:

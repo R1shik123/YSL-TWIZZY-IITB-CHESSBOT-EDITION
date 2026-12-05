@@ -205,6 +205,9 @@ class Farm:
                 for opts in (a_opt, b_opt):
                     if not any(o.startswith("HARD_MARGIN=") for o in opts):
                         opts.append("HARD_MARGIN=0.03")
+        elif t.get("budgets"):
+            na, nb = t["budgets"]
+            args += ["--nodes", str(max(na, nb)), "--budgets", f"{na}:{nb}"]
         else:
             args += ["--nodes", str(t["nodes"])]
         if t["adjudicate"]:
@@ -287,7 +290,8 @@ class Farm:
                     if not any(o.startswith("HARD_MARGIN=") for o in opts):
                         opts.append("HARD_MARGIN=0.03")
         else:
-            value, mode = str(t["nodes"]), "nodes-adj" if t["adjudicate"] else "nodes"
+            value = "{}:{}".format(*t["budgets"]) if t.get("budgets") else str(t["nodes"])
+            mode = "nodes-adj" if t["adjudicate"] else "nodes"
         failures = 0
         while not self.stop.is_set():
             with self.lock:
@@ -388,7 +392,7 @@ class Farm:
         t = self.s["test"]
         print("=" * 72)
         print(f"{t['name']}: {t['a']} {t['a_opt']} vs {t['b']} {t['b_opt']}, "
-              f"{'st ' + str(t['st']) if t['mode'] == 'timed' else 'nodes ' + str(t['nodes'])}")
+              f"{'st ' + str(t['st']) if t['mode'] == 'timed' else 'nodes ' + str(t.get('budgets') or t['nodes'])}")
         print(self.line())
         print("per worker: " + ", ".join(f"{k} {v['games']} games ({v['timeouts']} time losses)"
                                          for k, v in self.s["workers"].items()))
@@ -439,6 +443,8 @@ def main():
     g = r.add_mutually_exclusive_group(required=True)
     g.add_argument("--st", type=float, help="seconds per move on the reference machine")
     g.add_argument("--nodes", type=int)
+    r.add_argument("--nps-scale", action="store_true",
+                   help="with --nodes: node budgets proportional to each engine's measured nodes/s (equal time)")
     r.add_argument("--elo0", type=float, default=0.0, help="normalized Elo bounds (default [0, 20])")
     r.add_argument("--elo1", type=float, default=20.0)
     r.add_argument("--alpha", type=float, default=0.05)
@@ -469,6 +475,13 @@ def main():
                                          text=True).stdout.strip()
         mode = "timed" if args.st else "nodes"
         book = Path(args.book) if args.book else BOOKS[mode]
+        budgets = None
+        if args.nps_scale:
+            if not args.nodes:
+                sys.exit("--nps-scale needs --nodes")
+            sys.path.insert(0, str(KIT / "tools"))
+            from sprt import nps_budgets
+            budgets = list(nps_budgets(args.a, args.a_opt, args.b, args.b_opt, args.nodes))
         actions = None
         if args.actions:
             check_actions(ref)
@@ -482,7 +495,8 @@ def main():
                           "mode": mode, "st": args.st, "nodes": args.nodes, "elo0": args.elo0, "elo1": args.elo1,
                           "alpha": args.alpha, "beta": args.beta, "sprt": not args.no_sprt,
                           "max_games": args.max_games, "batch_pairs": args.batch_pairs,
-                          "adjudicate": args.adjudicate, "book": args.book, "nps_ref": args.nps_ref, "ref": ref},
+                          "adjudicate": args.adjudicate, "book": args.book, "nps_ref": args.nps_ref, "ref": ref,
+                          "budgets": budgets},
                  "book_size": sum(1 for line in book.open() if line.strip()),
                  "next": 0, "counts": [0] * 5, "wdl": [0, 0, 0], "workers": {}, "nps": {},
                  "started": time.time(), "result": None, "actions": actions}
