@@ -92,6 +92,30 @@ def engine_args(spec, name, st, nodes=None, opts=()):
             *[f"option.{o}" for o in opts]]
 
 
+def measure_nps(spec, opts):
+    """Bench nodes/s of one engine with its options (fresh imports, 8 fixed positions, depth 5)."""
+    cmd = [sys.executable, str(KIT / "tools" / "bench.py"), "--bot", spec, "--nps-only"]
+    for o in opts:
+        cmd += ["--opt", o]
+    out = subprocess.run(cmd, cwd=KIT, capture_output=True, text=True).stdout
+    if not out.startswith("nps: "):
+        sys.exit(f"--nps-scale: could not bench {spec} (it needs bench_search): {out.strip()[-200:]}")
+    return int(out.split()[1])
+
+
+def nps_budgets(a, a_opt, b, b_opt, nodes):
+    """Node budgets for equal thinking time: the faster engine gets `nodes`, the slower one
+    nodes x (its nps / the faster nps). Measured twice, alternating, best of each (load noise)."""
+    na = max(measure_nps(a, a_opt), 0)
+    nb = measure_nps(b, b_opt)
+    na = max(na, measure_nps(a, a_opt))
+    nb = max(nb, measure_nps(b, b_opt))
+    fast = max(na, nb)
+    budgets = (round(nodes * na / fast), round(nodes * nb / fast))
+    print(f"nps-scale: {a} {na} nodes/s -> {budgets[0]} nodes, {b} {nb} nodes/s -> {budgets[1]} nodes", flush=True)
+    return budgets
+
+
 def label(spec):
     p = Path(spec)
     if p.name == "bot.py":
@@ -122,11 +146,22 @@ def main():
     ap.add_argument("--nodes", type=int, help="node-limited games (bot needs NODE_LIMIT) instead of --st")
     ap.add_argument("--book", help="EPD openings (default: chess960_r6.epd with --nodes, else chess960.epd)")
     ap.add_argument("--adjudicate", action="store_true", help="resign/draw adjudication (screening only)")
+    ap.add_argument("--nps-scale", action="store_true",
+                    help="with --nodes: measure both engines' nodes/s here (tools/bench.py) and give the slower one "
+                         "proportionally fewer nodes, so both think for the same time per move")
+    ap.add_argument("--budgets", metavar="NA:NB", help="explicit per-engine node budgets (farm.py passes them)")
     ap.add_argument("--start", type=int, help="play the book in order from line START (1-based) instead of "
                     "randomly: tools/farm/farm.py gives each batch its own disjoint slice")
     args = ap.parse_args()
 
     fc = find_fastchess(args.fastchess)
+    nodes_a = nodes_b = args.nodes
+    if args.budgets:
+        nodes_a, nodes_b = (int(x) for x in args.budgets.split(":"))
+    elif args.nps_scale:
+        if not args.nodes:
+            sys.exit("--nps-scale needs --nodes")
+        nodes_a, nodes_b = nps_budgets(args.a, args.a_opt, args.b, args.b_opt, args.nodes)
     ensure_book()
     seed = args.seed if args.seed is not None else random.randrange(1, 10 ** 6)
     a, b = label(args.a), label(args.b)
@@ -138,8 +173,8 @@ def main():
 
     if args.a == args.b and (args.a_opt or args.b_opt):
         a, b = f"{a}[{','.join(args.a_opt) or 'default'}]", f"{b}[{','.join(args.b_opt) or 'default'}]"
-    cmd = [fc, *engine_args(args.a, a, args.st, args.nodes, args.a_opt),
-           *engine_args(args.b, b, args.st, args.nodes, args.b_opt),
+    cmd = [fc, *engine_args(args.a, a, args.st, nodes_a, args.a_opt),
+           *engine_args(args.b, b, args.st, nodes_b, args.b_opt),
            "-each", "proto=uci", f"timemargin={args.margin_ms}",
            "-variant", "fischerandom",
            "-openings", f"file={args.book or (NODE_BOOK if args.nodes else BOOK)}", "format=epd", *(["order=sequential", f"start={args.start}"] if args.start else ["order=random"]), "-srand", str(seed),
@@ -161,7 +196,7 @@ def main():
                 "-draw", "movenumber=40", "movecount=10", "score=15"]
 
     test = "fixed match" if args.no_sprt else f"SPRT [{args.elo0}, {args.elo1}] alpha={args.alpha} beta={args.beta}"
-    pace = f"nodes={args.nodes}" if args.nodes else f"st={args.st}s (+{args.margin_ms} ms)"
+    pace = (f"nodes={nodes_a}" if nodes_a == nodes_b else f"nodes {a}={nodes_a} {b}={nodes_b}") if args.nodes else f"st={args.st}s (+{args.margin_ms} ms)"
     print(f"{a} vs {b}: {test}, {pace}, up to {args.games} games, "
           f"concurrency {args.concurrency}, seed {seed}\nPGN: {stem}.pgn\n", flush=True)
     proc = subprocess.Popen(cmd, cwd=KIT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
