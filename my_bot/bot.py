@@ -1315,7 +1315,7 @@ class OutOfTime(Exception):
 _clock = time.perf_counter
 
 # Search state. The TT lives for the whole game (module globals persist between moves).
-TT = [None] * TT_SIZE        # entries: (key, depth, flag, score, move_enc, gen)
+TT = [None] * TT_SIZE        # entries: (key, depth, flag, score, move_enc, gen, static eval or None)
 GEN = 0                      # search generation: entries from older searches may be replaced
 NODES = 0
 HARD = 0.0                   # hard deadline of the running search (perf_counter seconds)
@@ -1719,7 +1719,16 @@ def negamax(board, depth, alpha, beta, ply, pv):
     if USE_IIR and not pv and not tt_move and depth >= IIR_DEPTH:
         depth -= 1
 
-    static = -INF if in_check else evaluate(board)
+    # The static eval is kept in the TT entry and reused on a revisit. evaluate() depends on the
+    # position alone while the halfmove clock is <= 20 (above that the 50-move fade joins in),
+    # so it is stored and reused only then: the reused value is exactly what evaluate() returns.
+    clock_ok = board.halfmove_clock <= 20
+    if in_check:
+        static = -INF
+    elif clock_ok and entry is not None and entry[0] == key and entry[6] is not None:
+        static = entry[6]
+    else:
+        static = evaluate(board)
     STATIC[ply] = static
     # "Improving": our static eval is better than two plies ago, so prune and reduce less.
     improving = not in_check and ply >= 2 and static > STATIC[ply - 2]
@@ -1882,7 +1891,8 @@ def negamax(board, depth, alpha, beta, ply, pv):
     old = TT[slot]
     # Replace empty slots, the same position, entries from older searches, or shallower ones.
     if old is None or old[0] == key or old[5] != GEN or depth >= old[1]:
-        TT[slot] = (key, depth, flag, to_tt(best, ply), best_move, GEN)
+        TT[slot] = (key, depth, flag, to_tt(best, ply), best_move, GEN,
+                    static if clock_ok and not in_check else None)
     return best
 
 
@@ -1972,7 +1982,7 @@ def _iterate(board, root_moves, result, max_depth):
         result["move"], result["score"], result["depth"], result["nodes"] = move, score, depth, NODES
         root_moves.remove(move)        # the best move is searched first next time
         root_moves.insert(0, move)
-        TT[key & TT_MASK] = (key, depth, EXACT, score, enc(move), GEN)
+        TT[key & TT_MASK] = (key, depth, EXACT, score, enc(move), GEN, None)
 
 
 def search(board, root_moves, result, hard_deadline, soft_deadline):
