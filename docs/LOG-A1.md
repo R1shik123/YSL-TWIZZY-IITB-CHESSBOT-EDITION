@@ -109,3 +109,15 @@ Decisions
   (2 quiet moves when not improving, history-only ordering). NMP at depth 3 is qsearch-only.
 - D1-030 Eval cache deferred: 25% repeat evaluations, but cheaper to recompute than to cache at
   4.6 us/eval (35.2k -> 33.0k n/s). Revisit when evaluate() is heavier.
+
+### 5 Dec, overnight review
+- v3 merged (85245dc): v2 + NMP + RFP + FUT, timed st 0.25 on Actions vs v2: H1 +12.8 +/- 7.9 (5952 g,
+  0 time losses, slowest 0.211 s). My sandbox: selftest 10/10, check_bot 0 FAIL / 0 WARN.
+- D1-031 Screens overstated gains several-fold (RFP +67.9, FUT +49.0, NMP +11.7 alone vs +12.8 together
+  timed). Not a baseline handicap (flags-off = v2 speed, 68.4k vs 68.6k n/s) and nps scaling only ~8%
+  off (in-game v3/v2 0.87 vs bench 0.94). Prime suspect: the random-6-ply book. Decisions now come
+  only from timed Actions runs on plain Chess960 starts (p1-07). Calibration run requested.
+- D1-032 LMP collapse reproduced (3-18-3, 24 games at 4000 nodes); blunders are quiet moves walking
+  into pruned quiet refutations. Excluding checks: WAC 67 -> 71 /100 (off 73). Dropped for good.
+- D1-033 Runner split: max 8 Actions shards per SPRT so both lanes test in parallel.
+- A2/B2 pushed nothing overnight: their eval bundles still need valid re-runs (timed, Actions).
