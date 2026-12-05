@@ -17,7 +17,7 @@ on:
       b: {description: "engine B", required: true}
       a_opts: {description: "space-separated NAME=VALUE options for A", default: "", required: false}
       b_opts: {description: "space-separated NAME=VALUE options for B", default: "", required: false}
-      mode: {description: "st | nodes | nodes-adj (node-limited with adjudication)", default: "st", required: true}
+      mode: {description: "st | st2 (st, margin scaled: ts2) | nodes | nodes-adj (node-limited with adjudication)", default: "st", required: true}
       value: {description: "st: SECONDS@NPS_REF (scaled by this runner's bench nodes/s); nodes: N or NA:NB (per-engine budgets)", required: true}
       pairs: {description: "game pairs per shard", default: "60", required: true}
       shards: {description: "parallel shards (1-16)", default: "16", required: true}
@@ -90,9 +90,14 @@ jobs:
           python tools/bench.py --quiet --depth 4 | tee bench.txt
           nps=$(sed -n 's/.* nodes, \([0-9]*\) nodes\/s.*/\1/p' bench.txt)
           case "$MODE" in
-            st)
+            st|st2)
               [[ "$VALUE" =~ ^[0-9.]+@[0-9]+$ ]] || { echo "value must be SECONDS@NPS_REF"; exit 1; }
               st=$(python -c "import os; s, ref = os.environ['VALUE'].split('@'); print(round(float(s) * int(ref) / $nps, 4))")
+              if [ "$MODE" = st2 ]; then   # ts2: the bot's 0.095 s margin scales with st (62% search share)
+                margin=$(python -c "import os; s, ref = os.environ['VALUE'].split('@'); print(round(0.095 * int(ref) / $nps, 4))")
+                [[ " $A_OPTS" == *" HARD_MARGIN="* ]] || opts+=(--a-opt "HARD_MARGIN=$margin")
+                [[ " $B_OPTS" == *" HARD_MARGIN="* ]] || opts+=(--b-opt "HARD_MARGIN=$margin")
+              fi
               limit=(--st "$st"); conc=2; book=tools/books/chess960.epd ;;
             nodes|nodes-adj)
               [[ "$VALUE" =~ ^[0-9]+(:[0-9]+)?$ ]] || { echo "value must be N or NA:NB"; exit 1; }

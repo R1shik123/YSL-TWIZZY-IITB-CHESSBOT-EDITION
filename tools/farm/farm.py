@@ -50,6 +50,7 @@ import LLRcalc  # noqa: E402  (vendored fishtest reference; imports scipy)
 REPO = "R1shik123/YSL-TWIZZY-IITB-CHESSBOT-EDITION"
 REMOTE_DIR = "/workspaces/YSL-TWIZZY-IITB-CHESSBOT-EDITION"
 BOOKS = {"timed": KIT / "tools" / "books" / "chess960.epd", "nodes": KIT / "tools" / "books" / "chess960_r6.epd"}
+HARD_MARGIN = 0.095   # the bot's arena safety margin (s); ts2 scales it with each machine's st
 PTNML = re.compile(r"Ptnml\(0-2\): \[(\d+), (\d+), (\d+), (\d+), (\d+)\]")
 GAMES = re.compile(r"Games: (\d+), Wins: (\d+), Losses: (\d+), Draws: (\d+)")
 TIMEOUTS = re.compile(r"Player: (\S+)\s+Timeouts: (\d+)")
@@ -205,6 +206,10 @@ class Farm:
                 for opts in (a_opt, b_opt):
                     if not any(o.startswith("HARD_MARGIN=") for o in opts):
                         opts.append("HARD_MARGIN=0.03")
+            if t.get("ts", 1) == 2:       # ts2: scale the safety margin with the time (62% search share)
+                for opts in (a_opt, b_opt):
+                    if not any(o.startswith("HARD_MARGIN=") for o in opts):
+                        opts.append(f"HARD_MARGIN={round(HARD_MARGIN * st_w / st, 4)}")
         elif t.get("budgets"):
             na, nb = t["budgets"]
             args += ["--nodes", str(max(na, nb)), "--budgets", f"{na}:{nb}"]
@@ -284,7 +289,7 @@ class Farm:
         a_opt, b_opt = list(t["a_opt"]), list(t["b_opt"])
         if t["mode"] == "timed":
             value = f"{t['st']}@{self.nps_ref()}"
-            mode = "st"
+            mode = "st2" if t.get("ts", 1) == 2 else "st"
             if t["st"] < 0.2:
                 for opts in (a_opt, b_opt):
                     if not any(o.startswith("HARD_MARGIN=") for o in opts):
@@ -393,7 +398,7 @@ class Farm:
         t = self.s["test"]
         print("=" * 72)
         print(f"{t['name']}: {t['a']} {t['a_opt']} vs {t['b']} {t['b_opt']}, "
-              f"{'st ' + str(t['st']) if t['mode'] == 'timed' else 'nodes ' + str(t.get('budgets') or t['nodes'])}")
+              f"{'st ' + str(t['st']) + ' ts' + str(t.get('ts', 1)) if t['mode'] == 'timed' else 'nodes ' + str(t.get('budgets') or t['nodes'])}")
         print(self.line())
         print("per worker: " + ", ".join(f"{k} {v['games']} games ({v['timeouts']} time losses)"
                                          for k, v in self.s["workers"].items()))
@@ -454,6 +459,9 @@ def main():
     r.add_argument("--max-games", type=int, default=20000)
     r.add_argument("--batch-pairs", type=int, default=0, help="pairs per batch (default 2 x concurrency)")
     r.add_argument("--adjudicate", action="store_true")
+    r.add_argument("--ts", type=int, choices=(1, 2), default=2,
+                   help="timed protocol: 1 = fixed 0.095 s margin; 2 (p1-07 D1-040) = margin scaled with the "
+                        "machine's st, so every machine searches the arena's 62%% of the move")
     r.add_argument("--save-pgn", action="store_true",
                    help="keep the games: Actions PGNs go to runs/farm/NAME/RUN/pgn-K/ (for tools/analyze_games.py)")
     r.add_argument("--book", help="override the opening book")
@@ -498,7 +506,7 @@ def main():
                           "mode": mode, "st": args.st, "nodes": args.nodes, "elo0": args.elo0, "elo1": args.elo1,
                           "alpha": args.alpha, "beta": args.beta, "sprt": not args.no_sprt,
                           "max_games": args.max_games, "batch_pairs": args.batch_pairs,
-                          "adjudicate": args.adjudicate, "save_pgn": args.save_pgn, "book": args.book, "nps_ref": args.nps_ref, "ref": ref,
+                          "adjudicate": args.adjudicate, "save_pgn": args.save_pgn, "ts": args.ts, "book": args.book, "nps_ref": args.nps_ref, "ref": ref,
                           "budgets": budgets},
                  "book_size": sum(1 for line in book.open() if line.strip()),
                  "next": 0, "counts": [0] * 5, "wdl": [0, 0, 0], "workers": {}, "nps": {},
