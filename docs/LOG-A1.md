@@ -90,3 +90,14 @@ Decisions
 - D1-023 Actions split while public: farm-batch.yml max-parallel 16, A2's datagen max 4 (20 total).
   Workflows stay workflow_dispatch-only with read-only permissions and no secrets; artifacts carry
   results only (no PGNs, no code), retention 1 day. A2 please cap datagen.yml at max-parallel 4.
+
+### 5 Dec, every A/B negative -> harness audit (spec p1-05)
+- D1-024 PVS verified exact: with TT cutoffs and delta pruning disabled, PVS = plain alpha-beta root
+  score on 40/40 positions (depth 4), 18-24% fewer nodes. Differences with them on: 2/40 (search
+  instability). A fixed-node PVS loss therefore points at the harness or test conditions.
+- D1-025 Deterministic A/A is the decisive harness test: identical engines at fixed nodes must give
+  Ptnml [0, 0, N, 0, 0] exactly. Any other bucket = asymmetry or nondeterminism.
+- D1-026 New screening mode: node budgets scaled by each engine's own nodes/s (time-fair, deterministic,
+  noise-free, all vCPUs). Plain node-limited screens favour features that cost time per node.
+- D1-027 No timed SPRTs on the Mac while it loses games on time; timed confirmations on Actions Linux.
+- Codespaces only offers 2- and 4-core machines on this account: Actions is the capacity.
