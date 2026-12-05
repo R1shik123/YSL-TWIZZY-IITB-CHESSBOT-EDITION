@@ -21,7 +21,7 @@ from features import INDEX, MATERIAL_NAMES, MAX_PHASE, NAMES, SECTIONS, W, exact
 
 TEMPO = INDEX["TEMPO"]
 PIECE_VALUES = (0, 1, 3, 3, 5, 9, 0)
-CACHE_VERSION = b"p2-01/1"
+CACHE_VERSION = b"p2-02/2"
 PST_SQUARE = re.compile(r"^(PST_(?:MG|EG)\[[PNBQ]\])\[([a-h][1-8])\]$")
 MIRROR = np.arange(len(NAMES))
 for index, name in enumerate(NAMES):
