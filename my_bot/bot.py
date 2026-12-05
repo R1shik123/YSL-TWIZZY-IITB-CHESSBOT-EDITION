@@ -471,7 +471,7 @@ def evaluate(board):
                 eg += we - be
             if USE_EVAL_A6:
                 mg += _shelter(chess.WHITE, wk, wp) - _shelter(chess.BLACK, bk, bp)
-                rights = board.clean_castling_rights()
+                rights = board.castling_rights
                 mg += _CASTLE_RIGHTS * ((rights & chess.BB_RANK_1).bit_count()
                                         - (rights & chess.BB_RANK_8).bit_count())
 

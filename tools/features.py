@@ -177,7 +177,7 @@ def _components(board, sections):
                               - 14 * chess.square_distance(king, enemy_king))
 
     if shelter:
-        rights = board.clean_castling_rights()
+        rights = board.castling_rights
         counts["castle_rights"] = (rights & chess.BB_RANK_1).bit_count() - (rights & chess.BB_RANK_8).bit_count()
     mg = {MG_NAMES[name]: n for name, n in counts.items() if n}
     eg = {EG_NAMES[name]: n for name, n in counts.items() if n and name in EG_NAMES}
