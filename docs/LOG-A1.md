@@ -101,3 +101,11 @@ Decisions
   noise-free, all vCPUs). Plain node-limited screens favour features that cost time per node.
 - D1-027 No timed SPRTs on the Mac while it loses games on time; timed confirmations on Actions Linux.
 - Codespaces only offers 2- and 4-core machines on this account: Actions is the capacity.
+
+### 5 Dec, harness cleared (B1: deterministic A/A exact on Mac and 16 Actions shards, 6 CPU models)
+- D1-028 Harness is symmetric and deterministic; options arrive. Negatives are features or conditions.
+  Adjudication confounded the PVS screen (-31 with, -10 without, 100 games): screens run WITHOUT it.
+- D1-029 Decision rules + conservative variants (p1-06). Prime suspect in row 2: LMP at depth 1
+  (2 quiet moves when not improving, history-only ordering). NMP at depth 3 is qsearch-only.
+- D1-030 Eval cache deferred: 25% repeat evaluations, but cheaper to recompute than to cache at
+  4.6 us/eval (35.2k -> 33.0k n/s). Revisit when evaluate() is heavier.
