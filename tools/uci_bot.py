@@ -100,9 +100,17 @@ def main():
     bot = load(path)
     engine_name = name                             # (the option loop below reuses `name`)
     used = False                                   # has this module searched a move yet?
-    timelog = None
-    if os.environ.get("UCI_TIMELOG"):              # sprt.py --docker: one log file per process
-        timelog = open(f"{os.environ['UCI_TIMELOG']}-{os.getpid()}-{os.urandom(4).hex()}.jsonl", "a")
+    timelog = [] if os.environ.get("UCI_TIMELOG") else None   # sprt.py --docker: per-move times, kept in
+    timelog_path = (f"{os.environ['UCI_TIMELOG']}-{os.getpid()}-{os.urandom(4).hex()}.jsonl"  # memory and
+                    if timelog is not None else None)                                       # written after the game
+
+    def flush_timelog():
+        """Write the buffered per-move times. Called only between games and at exit, never inside a
+        move's clock (p1-16: no disk I/O between `go` and `bestmove`)."""
+        if timelog:
+            with open(timelog_path, "a") as f:
+                f.write("".join(timelog))
+            timelog.clear()
     start_fen, moves = chess.STARTING_FEN, []
     options = {}                                   # survive the per-game reload
 
@@ -135,6 +143,7 @@ def main():
                 options[name] = " ".join(tokens[tokens.index("value") + 1:])
                 apply_options(bot)
         elif cmd == "ucinewgame":
+            flush_timelog()                        # the previous game is over
             if used:                               # fresh globals, like a fresh arena process; a module that
                 bot = load(path)                   # hasn't searched yet is already fresh (p1-16: no second
                 apply_options(bot)                 # import that could land inside move 1's clock)
@@ -172,10 +181,9 @@ def main():
                 move = None
             ms = int(1000 * (time.perf_counter() - t0))
             if timelog is not None:                # p1-16: time inside get_move, matched later to fastchess's PGN
-                timelog.write(json.dumps({"name": engine_name, "fen": start_fen, "moves": len(moves),
-                                          "legal": board.legal_moves.count(),
-                                          "ms": round(1000 * (time.perf_counter() - t0), 2)}) + "\n")
-                timelog.flush()
+                timelog.append(json.dumps({"name": engine_name, "fen": start_fen, "moves": len(moves),
+                                           "legal": board.legal_moves.count(),
+                                           "ms": round(1000 * (time.perf_counter() - t0), 2)}) + "\n")
             info = getattr(bot, "LAST_INFO", None) or {}
             parts = [f"info time {ms}"]
             if isinstance(info.get("depth"), int):
@@ -195,6 +203,7 @@ def main():
             send(f"bestmove {move.uci() if isinstance(move, chess.Move) else '0000'}")
         elif cmd == "quit":
             break
+    flush_timelog()
     memlog = os.environ.get("UCI_MEMLOG")   # sprt.py --docker: peak memory per game (p1-12)
     if memlog:
         peak = 0
