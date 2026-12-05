@@ -1472,6 +1472,45 @@ def _cont_add(base, board, m, bonus):
     CONT[i] = h + bonus - h * abs(bonus) // 16384
 
 
+def check_info(board):
+    """What gives_check() needs about the enemy king, computed once per node: its square, the
+    squares each of our piece types would check it from, and our discovered-check blockers
+    (our pieces that alone stand between one of our sliders and that king)."""
+    us = board.turn
+    ksq = board.king(not us)
+    occ = board.occupied
+    diag = chess.BB_DIAG_ATTACKS[ksq][chess.BB_DIAG_MASKS[ksq] & occ]
+    orth = (chess.BB_RANK_ATTACKS[ksq][chess.BB_RANK_MASKS[ksq] & occ]
+            | chess.BB_FILE_ATTACKS[ksq][chess.BB_FILE_MASKS[ksq] & occ])
+    squares = (0, chess.BB_PAWN_ATTACKS[not us][ksq], chess.BB_KNIGHT_ATTACKS[ksq], diag, orth, diag | orth, 0)
+    ours = board.occupied_co[us]
+    snipers = ours & (((chess.BB_RANK_ATTACKS[ksq][0] | chess.BB_FILE_ATTACKS[ksq][0]) & (board.rooks | board.queens))
+                      | (chess.BB_DIAG_ATTACKS[ksq][0] & (board.bishops | board.queens)))
+    blockers = 0
+    while snipers:
+        b = snipers & -snipers
+        snipers ^= b
+        between = chess.between(ksq, b.bit_length() - 1) & occ
+        if between and not between & (between - 1) and between & ours:   # exactly one piece, ours
+            blockers |= between
+    return ksq, squares, blockers
+
+
+def gives_check(board, m, info):
+    """board.gives_check(m) without pushing the move (standard rules; m must be legal).
+    A move checks if its piece lands on a check square for its type, or if it was a
+    discovered-check blocker and leaves the line. Castling, en passant and promotions
+    (rare) ask python-chess."""
+    ksq, squares, blockers = info
+    frm, to = m.from_square, m.to_square
+    pt = board.piece_type_at(frm)
+    if m.promotion or (pt == chess.KING and board.is_castling(m)) or (pt == chess.PAWN and to == board.ep_square):
+        return board.gives_check(m)
+    if squares[pt] & chess.BB_SQUARES[to]:
+        return True
+    return bool(blockers & chess.BB_SQUARES[frm] and not chess.ray(ksq, frm) & chess.BB_SQUARES[to])
+
+
 def order_moves(board, moves, ply):
     """Most promising first: captures by MVV-LVA (most valuable victim, least valuable
     attacker), queen promotions, the two killer moves of this ply, the countermove of the
@@ -1734,6 +1773,7 @@ def negamax(board, depth, alpha, beta, ply, pv):
             if board.is_legal(m):
                 first = m
         batch = [first] if first is not None else []
+        cinfo = None                   # check_info(board), computed when first needed
         generated = False
         cut = False
         while True:
@@ -1745,29 +1785,38 @@ def negamax(board, depth, alpha, beta, ply, pv):
                         and len(quiets) >= (LMP_BASE + depth * depth if improving
                                             else (LMP_BASE + depth * depth) // 2)):
                     continue
+                # Whether the move gives check is decided before it is played (check_info once per
+                # node), so a pruned move costs no push/pop.
+                checks = None
+                # Futility pruning: a quiet move that doesn't give check can't lift a static
+                # eval this far below alpha within the remaining depth.
+                if (USE_FUT and prune_ok and quiet and depth <= FUT_DEPTH and best > -MATE_BOUND
+                        and static + (FUT_M[depth] if USE_FUT_TABLE else FUT_MARGIN * depth) <= alpha):
+                    if cinfo is None:
+                        cinfo = check_info(board)
+                    checks = gives_check(board, m, cinfo)
+                    if not checks:
+                        continue
+                # Late move reductions: quiet moves late in the ordering are searched less
+                # deeply first; a fail high is re-searched at full depth.
+                # Conservative (p1-07): quiet moves only, from the 4th move at PV nodes and the
+                # 3rd elsewhere, never killers or checking moves, at most one ply below depth
+                # LMR_SHALLOW.
+                r = 0
+                if (USE_LMR and quiet and depth >= LMR_MIN_DEPTH and searched >= (3 if pv else 2)
+                        and enc(m) not in killers):
+                    if checks is None:
+                        if STANDARD:
+                            if cinfo is None:
+                                cinfo = check_info(board)
+                            checks = gives_check(board, m, cinfo)
+                        else:
+                            checks = board.gives_check(m)
+                    if not checks:
+                        r = LMR[min(depth, 63)][min(searched, 63)] + (0 if pv else 1) - improving
+                        r = max(0, min(r, depth - 2, 1 if depth < LMR_SHALLOW else depth))
                 board.push(m)
                 try:
-                    gives_check = None
-                    # Futility pruning: a quiet move that doesn't give check can't lift a static
-                    # eval this far below alpha within the remaining depth.
-                    if (USE_FUT and prune_ok and quiet and depth <= FUT_DEPTH and best > -MATE_BOUND
-                            and static + (FUT_M[depth] if USE_FUT_TABLE else FUT_MARGIN * depth) <= alpha):
-                        gives_check = board.is_check()
-                        if not gives_check:
-                            continue            # the finally clause pops the move
-                    # Late move reductions: quiet moves late in the ordering are searched less
-                    # deeply first; a fail high is re-searched at full depth.
-                    # Conservative (p1-07): quiet moves only, from the 4th move at PV nodes and the
-                    # 3rd elsewhere, never killers or checking moves, at most one ply below depth
-                    # LMR_SHALLOW.
-                    r = 0
-                    if (USE_LMR and quiet and depth >= LMR_MIN_DEPTH and searched >= (3 if pv else 2)
-                            and enc(m) not in killers):
-                        if gives_check is None:
-                            gives_check = board.is_check()
-                        if not gives_check:
-                            r = LMR[min(depth, 63)][min(searched, 63)] + (0 if pv else 1) - improving
-                            r = max(0, min(r, depth - 2, 1 if depth < LMR_SHALLOW else depth))
                     if searched == 0:
                         s = -negamax(board, depth - 1, -beta, -alpha, ply + 1, pv)
                     elif USE_PVS:
