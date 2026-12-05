@@ -44,3 +44,14 @@ So speed comes only from doing less work per node and doing it with fewer Python
 ## Deferred (big, risky): own mailbox board for the search (Sunfish style)
 Only with root moves taken from python-chess (search bugs could weaken play but never return an
 illegal move) and perft parity vs python-chess on >= 10^6 positions incl. Chess960 castling.
+
+## Contract between lazy eval (B2) and the TT-stored static eval (B1) - added 6 Dec
+A lazy evaluation is an approximation valid only for the window it was computed against. So:
+1. evaluate(board) stays FULL accuracy. The lazy path is a separate entry point, e.g.
+   evaluate_lazy(board, alpha, beta) -> (score, exact), used only at qsearch stand-pat for that node's
+   own cutoff decision. Its score is never stored anywhere.
+2. The TT static-eval slot (and any eval cache) holds only full evaluations. A lazy call that falls
+   through to the full terms (exact=True) may be stored; an early-exit one (exact=False) may not.
+3. negamax (RFP, NMP, futility, improving) always uses full static evals, from the TT slot or evaluate().
+4. Test for the contract: with lazy eval on, every value read from the TT static-eval slot equals
+   evaluate(board) recomputed (assert in a debug run over the bench positions).

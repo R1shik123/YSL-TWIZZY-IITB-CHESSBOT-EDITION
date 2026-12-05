@@ -269,3 +269,9 @@ Decisions
   lesson (Python speed > knowledge per node once eval is decent). Ranked plan: eval speed (lazy eval,
   TT-cached static eval, shared attack sets), qsearch checks + continuation history, cornered bishop +
   threat terms. Custom board deferred (risk).
+
+### 6 Dec, lazy eval vs TT-stored static eval (raised by the team)
+- D1-057 Agreed: lazy (window-dependent) evaluations must never be stored or reused. Contract in
+  docs/SPEED_PLAN.md: evaluate() stays full accuracy; evaluate_lazy(board, alpha, beta) -> (score, exact)
+  only at qsearch stand-pat; only exact values go into the TT slot or any cache; negamax always uses
+  full evals; a debug assert checks every TT-read eval against a fresh evaluate().
