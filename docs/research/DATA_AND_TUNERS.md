@@ -32,3 +32,19 @@ Data: CPW Texel's Tuning Method (Osterlund); Zurichess "Choosing positions for T
 - CMA-ES: not for game results. Rank-based selection needs reliable rankings; full adaptation needs
   10n-100n^2 evaluations, each a noisy match here; CLOP's author found UH-CMA-ES ill-suited to win-rate
   tuning. Only sensible for smooth deterministic objectives, where Texel's gradients already exist.
+
+## Further sources read in full (6 Dec)
+- Buro 1995 (JAIR, Logistello): logistic regression on W/D/L beat discriminant methods. Games with
+  MISTAKES are needed: strong players keep key features constant, so their weights come out too small.
+  Labels from results are least reliable in the opening -> use engine-score labels there. Simpler, faster
+  eval beat a more expressive, slower one.
+- Kaufman 1999 (material imbalances, 300k games >= 2300): count an imbalance only if it persists 6 ply,
+  >= 200 games per cell. Candidate terms: bishop pair ~0.5 P (less with many pawns, more with few);
+  knight +1/16 P and rook -1/8 P per own pawn above five; RR and QR redundancy (later Rybka/Komodo tests).
+- Regan & Haworth 2011 (intrinsic ratings): move-quality vs a strong engine tracks Elo smoothly; compress
+  score differences as the advantage grows (our win% scale does). Use for coarse tracking per version and
+  phase only; our oracle showed it can't separate close versions.
+- Tesauro 1995 (TD-Gammon): self-play in a deterministic game needs injected variety (random start
+  positions, or move choice from a distribution); without it self-play explores a narrow slice and can
+  settle on a self-consistent bad strategy. Relative accuracy (ranking sibling moves) matters more than
+  absolute accuracy. "Lesson and practice": short sessions vs stronger opponents between self-play.
