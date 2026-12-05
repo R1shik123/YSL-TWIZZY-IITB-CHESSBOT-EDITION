@@ -263,3 +263,9 @@ Decisions
   my_bot/README.md and docs/ENGINE.md ("evaluation weights tuned offline on positions scored by
   Stockfish") so the organisers can object before results are final and the viva story is honest;
   (2) keep the self-distilled weights as a ready fallback in versions/ in case the organisers object.
+
+### 6 Dec, research: top Chess960 engines + Sunfish (docs/research/TOP_ENGINES_960.md)
+- D1-056 Transferable: Stockfish classical terms (cornered bishop for 960, threats, lazy eval), Sunfish's
+  lesson (Python speed > knowledge per node once eval is decent). Ranked plan: eval speed (lazy eval,
+  TT-cached static eval, shared attack sets), qsearch checks + continuation history, cornered bishop +
+  threat terms. Custom board deferred (risk).
