@@ -204,3 +204,12 @@ Decisions
   (slowest 0.181 / 0.200 s) but cut median nodes per move by 27% / 38% (7413 -> 5447 / 4573): test games
   would be weaker than arena games. Realism wins over volume. Measured 4194 timed games/h on 16 runners
   (~260 per runner-hour): ~4.7k/h for an 18-runner lane, ~8.4k/h for 32 runners when the other lane idles.
+
+### 5 Dec, organisers' answer on the arena (via the user)
+- Linux Docker container per bot, Python 3.11, 1-CPU quota, 256 MB, no threads/processes; a few games
+  in parallel, never more than half the machine's CPU threads.
+- D1-047 Our farm (2 games per 4-vCPU Linux runner) already matches that density: timed results are
+  realistic. Memory fine (cgroup RSS, we use 25-65 MB). Single thread is never throttled by a 1-CPU quota.
+- D1-048 The 0.095 s margin was sized for an unknown OS and overload. p1-12: emulate the arena in Docker
+  (--cpus=1 --memory=256m) on Actions, then move to min(0.80 T, T - 0.05) = 0.200 s at Round 1 (+29%
+  search) if 0 time losses and slowest <= 0.25 s.
