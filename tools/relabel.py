@@ -17,14 +17,15 @@ REQUIRED_COLUMNS = {"fen", "result", "score", "game", "ply"}
 REQUIRED_BOT = ("search", "OutOfTime", "NODE_LIMIT", "MATE_BOUND", "TT", "TT_SIZE", "GEN", "KILLERS", "HISTORY")
 INF = float("inf")
 ZERO_HISTORY = (0,) * 64
-BOT = EMPTY_TT = None
+BOT = EMPTY_TT = EMPTY_CONT = None
 
 
 def init_worker(path, nodes):
-    global BOT, EMPTY_TT
+    global BOT, EMPTY_TT, EMPTY_CONT
     BOT = load_bot(path)
     BOT.NODE_LIMIT = nodes
     EMPTY_TT = [None] * BOT.TT_SIZE
+    EMPTY_CONT = [0] * len(BOT.CONT) if getattr(BOT, "USE_CONT_HIST", False) else None
 
 
 def label_row(row):
@@ -41,6 +42,8 @@ def label_row(row):
                 history[:] = ZERO_HISTORY
         for counter in getattr(BOT, "COUNTER", ()):
             counter[:] = ZERO_HISTORY
+        if EMPTY_CONT is not None:
+            BOT.CONT[:] = EMPTY_CONT
         result = {"move": moves[0]}
         try:
             BOT.search(board, moves, result, INF, INF)
