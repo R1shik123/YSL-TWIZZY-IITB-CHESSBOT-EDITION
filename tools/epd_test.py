@@ -77,6 +77,16 @@ def main():
         args.nodes = None
     lines = [ln.strip() for ln in open(args.epd, encoding="utf-8") if ln.strip() and not ln.startswith("#")]
     lines = lines[:args.limit] if args.limit else lines
+    good = []
+    for ln in lines:                   # skip entries whose FEN and move disagree (e.g. castling rights lost)
+        try:
+            chess.Board.from_epd(ln, chess960=True)
+            good.append(ln)
+        except ValueError:
+            pass
+    if len(good) < len(lines):
+        print(f"skipped {len(lines) - len(good)} unparseable position(s) of {len(lines)}")
+    lines = good
     budget = f"{args.nodes} nodes" if args.nodes else f"{args.time} s"
     t0 = time.perf_counter()
     res = run(bot_path(args.bot), lines, args.nodes, args.time, args.workers)
