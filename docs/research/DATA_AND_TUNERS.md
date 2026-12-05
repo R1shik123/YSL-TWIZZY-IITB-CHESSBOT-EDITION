@@ -48,3 +48,11 @@ Data: CPW Texel's Tuning Method (Osterlund); Zurichess "Choosing positions for T
   positions, or move choice from a distribution); without it self-play explores a narrow slice and can
   settle on a self-consistent bad strategy. Relative accuracy (ranking sibling moves) matters more than
   absolute accuracy. "Lesson and practice": short sessions vs stronger opponents between self-play.
+- David, Netanyahu, Wolf 2016 (DeepChess): pairwise training (a position from a won game vs one from a
+  lost game) turns 3.9M positions into ~10^12 pairs; 10 random positions per game, none from the first
+  5 moves, none where the move played was a capture. Their net was 4x slower than Falcon's eval and only
+  equal at equal time; with 4x time it was +96 Elo -> eval speed is the bottleneck. (Networks are banned
+  for us; the ranking objective and sampling rules transfer.)
+
+## Data-usage reading COMPLETE (10/10): Texel CPW, Zurichess, Grant, nnue-pytorch datasets, Gomboc et al.,
+## Buro, Kaufman, Regan & Haworth, Tesauro, David et al. Method papers still owed: BO 4, CMA-ES 4, other 4.
