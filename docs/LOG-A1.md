@@ -121,3 +121,11 @@ Decisions
   into pruned quiet refutations. Excluding checks: WAC 67 -> 71 /100 (off 73). Dropped for good.
 - D1-033 Runner split: max 8 Actions shards per SPRT so both lanes test in parallel.
 - A2/B2 pushed nothing overnight: their eval bundles still need valid re-runs (timed, Actions).
+
+### 5 Dec, full review of main (docs/reviews/2026-12-05-A1-full-review.md)
+- D1-034 No crash/illegal/time/memory bug: fuzz 446 calls x2 (default and every flag on) across all
+  variants clean; eval symmetric with all terms; tune.py parity 2000/2000; KRK 6/6 mates at 0.25 s.
+- D1-035 Root draw guard misjudges a quiet mate on halfmove 100 (calls it a draw) and the 200-ply
+  cap (misses it): p1-08 fix via outcome() first. Docstring update for the viva.
+- For A2/B2: the A4-A8 eval code is verified correct (symmetric, parity, no variant crashes): the
+  earlier negatives were test conditions, so re-run them timed.
