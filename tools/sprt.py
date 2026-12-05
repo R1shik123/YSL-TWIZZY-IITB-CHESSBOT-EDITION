@@ -77,8 +77,12 @@ STOCKFISH = {"stockfish-skill0": {"Skill Level": 0}, "stockfish1320": {"UCI_Limi
              "stockfish2800": {"UCI_LimitStrength": "true", "UCI_Elo": 2800}}
 
 
-def engine_args(spec, name, st, nodes=None, opts=()):
-    """fastchess -engine options for a Python bot (via uci_bot.py) or an Elo-limited Stockfish."""
+DOCKER_RUN = "run -i --rm --cpus=1 --memory=256m --network=none -e UCI_MEMLOG=runs/docker-mem.log"
+
+
+def engine_args(spec, name, st, nodes=None, opts=(), docker=None):
+    """fastchess -engine options for a Python bot (via uci_bot.py) or an Elo-limited Stockfish.
+    docker=IMAGE runs the bot like the arena (p1-12): its own container per game, 1 CPU, 256 MB, no network."""
     if spec in STOCKFISH:
         sf = os.environ.get("STOCKFISH_PATH") or shutil.which("stockfish") or "/usr/games/stockfish"
         if not Path(sf).is_file():
@@ -88,8 +92,12 @@ def engine_args(spec, name, st, nodes=None, opts=()):
         limit = [f"nodes={nodes}"] if nodes else [f"st={st * 0.5}"]
         return ["-engine", f"cmd={sf}", f"name={name}", *limit, *opts]
     limit = [f"nodes={nodes}"] if nodes else [f"st={st}"]
-    return ["-engine", f"cmd={sys.executable}", f"args={ADAPTER} {spec}", f"name={name}", *limit,
-            *[f"option.{o}" for o in opts]]
+    if docker:
+        run = ["-engine", "cmd=docker", f"args={DOCKER_RUN} -v {KIT}:/r -w /r {docker} python tools/uci_bot.py {spec}",
+               "restart=on"]
+    else:
+        run = ["-engine", f"cmd={sys.executable}", f"args={ADAPTER} {spec}"]
+    return [*run, f"name={name}", *limit, *[f"option.{o}" for o in opts]]
 
 
 def measure_nps(spec, opts):
@@ -143,6 +151,8 @@ def main():
     ap.add_argument("--a-opt", action="append", default=[], metavar="NAME=VALUE",
                     help="set a bot constant for engine A (repeatable), e.g. USE_NMP=0")
     ap.add_argument("--b-opt", action="append", default=[], metavar="NAME=VALUE")
+    ap.add_argument("--docker", metavar="IMAGE", help="run each bot in its own container per game like the arena "
+                    "(1 CPU, 256 MB, no network; IMAGE has python 3.11 + requirements.txt); Stockfish stays native")
     ap.add_argument("--nodes", type=int, help="node-limited games (bot needs NODE_LIMIT) instead of --st")
     ap.add_argument("--book", help="EPD openings (default: chess960_r6.epd with --nodes, else chess960.epd)")
     ap.add_argument("--adjudicate", action="store_true", help="resign/draw adjudication (screening only)")
@@ -173,8 +183,8 @@ def main():
 
     if args.a == args.b and (args.a_opt or args.b_opt):
         a, b = f"{a}[{','.join(args.a_opt) or 'default'}]", f"{b}[{','.join(args.b_opt) or 'default'}]"
-    cmd = [fc, *engine_args(args.a, a, args.st, nodes_a, args.a_opt),
-           *engine_args(args.b, b, args.st, nodes_b, args.b_opt),
+    cmd = [fc, *engine_args(args.a, a, args.st, nodes_a, args.a_opt, args.docker),
+           *engine_args(args.b, b, args.st, nodes_b, args.b_opt, args.docker),
            "-each", "proto=uci", f"timemargin={args.margin_ms}",
            "-variant", "fischerandom",
            "-openings", f"file={args.book or (NODE_BOOK if args.nodes else BOOK)}", "format=epd", *(["order=sequential", f"start={args.start}"] if args.start else ["order=random"]), "-srand", str(seed),

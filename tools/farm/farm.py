@@ -312,7 +312,9 @@ class Farm:
         pairs = cfg["pairs"]
         own = set()
         a_opt, b_opt = list(t["a_opt"]), list(t["b_opt"])
-        if t["mode"] == "timed":
+        if t.get("docker"):
+            value, mode = str(t["st"]), "docker"   # p1-12: arena emulation in real seconds, 2 games per runner
+        elif t["mode"] == "timed":
             value = f"{t['st']}@{self.nps_ref()}"
             mode = "st2" if t.get("ts", 1) == 2 else "st"
             if t.get("conc", 2) != 2:
@@ -398,7 +400,8 @@ class Farm:
                     pw["batches"] += 1
                     pw["timeouts"] += sum(res.get("timeouts", {}).values())
                     cfg.setdefault("shards_seen", []).append(
-                        {"cpu": res.get("cpu"), "nps": res.get("nps"), "slowest": res.get("slowest_move")})
+                        {"cpu": res.get("cpu"), "nps": res.get("nps"), "slowest": res.get("slowest_move"),
+                         "mem": res.get("mem_peak")})
                 cfg["running"] = None
                 cfg["waves"] = cfg.get("waves", 0) + 1
                 cfg["wave_minutes"] = round((time.time() - t0) / 60, 1)
@@ -444,6 +447,9 @@ class Farm:
             nps = sorted(x["nps"] for x in seen if x.get("nps"))
             print(f"actions: {len(seen)} shards, nodes/s {nps[0]}-{nps[-1]}, slowest move "
                   f"{max(x.get('slowest') or 0 for x in seen):.3f} s, CPUs {sorted(set(x['cpu'] for x in seen))}")
+            mem = [x["mem"] for x in seen if x.get("mem")]
+            if mem:
+                print(f"docker: peak memory per game {max(mem) / 2 ** 20:.0f} MB (worst shard), limit 256 MB")
         el = time.time() - self.s["started"]
         g = sum(self.s["counts"]) * 2
         print(f"result: {self.s.get('result') or 'undecided'}   {g} games in {el / 60:.1f} min "
@@ -507,6 +513,9 @@ def main():
     r.add_argument("--actions", action="store_true", help="also use GitHub Actions runners (public repo only)")
     r.add_argument("--actions-shards", type=int, default=0,
                    help="runners per wave (1-32); default 0 = sized to the free slots before every wave (p1-10)")
+    r.add_argument("--docker", action="store_true",
+                   help="arena emulation on Actions (p1-12): each bot in its own container per game, 1 CPU, 256 MB, "
+                        "real --st seconds (no nps scaling), 2 games per runner; needs --actions --only ''")
     r.add_argument("--actions-conc", type=int, choices=(2, 3, 4), default=2,
                    help="timed games at once per Actions runner (p1-10 C5 calibration; ts2 only)")
     r.add_argument("--actions-pairs", type=int, default=0,
@@ -535,6 +544,8 @@ def main():
             from sprt import nps_budgets
             budgets = list(nps_budgets(args.a, args.a_opt, args.b, args.b_opt, args.nodes))
         actions = None
+        if args.docker and not args.actions:
+            sys.exit("--docker runs on Actions runners only: add --actions --only ''")
         if args.actions:
             check_actions(ref)
             if args.book:
@@ -542,6 +553,8 @@ def main():
             # ~20 min per shard: about 130 plies a game, 2 timed games or 4 node-limited games at once
             per_game = 130 * (args.st * 1.15 + 0.01) if args.st else 130 * args.nodes / 45000
             pairs = args.actions_pairs or max(4, int(20 * 60 * (2 if args.st else 4) / per_game / 2))
+            if args.docker and (not args.st or args.only != ""):
+                sys.exit("--docker needs --st and --only '' (Actions runners only)")
             if args.actions_conc != 2 and not (args.st and args.ts == 2):
                 sys.exit("--actions-conc needs --st and --ts 2")
             actions = {"shards": max(0, min(LANE_MAX, args.actions_shards)), "pairs": pairs}
@@ -549,7 +562,7 @@ def main():
                           "mode": mode, "st": args.st, "nodes": args.nodes, "elo0": args.elo0, "elo1": args.elo1,
                           "alpha": args.alpha, "beta": args.beta, "sprt": not args.no_sprt,
                           "max_games": args.max_games, "batch_pairs": args.batch_pairs,
-                          "adjudicate": args.adjudicate, "save_pgn": args.save_pgn, "ts": args.ts, "conc": args.actions_conc, "book": args.book, "nps_ref": args.nps_ref, "ref": ref,
+                          "adjudicate": args.adjudicate, "save_pgn": args.save_pgn, "ts": args.ts, "conc": args.actions_conc, "docker": args.docker, "book": args.book, "nps_ref": args.nps_ref, "ref": ref,
                           "budgets": budgets},
                  "book_size": sum(1 for line in book.open() if line.strip()),
                  "next": 0, "counts": [0] * 5, "wdl": [0, 0, 0], "workers": {}, "nps": {},

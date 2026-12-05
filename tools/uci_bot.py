@@ -180,6 +180,20 @@ def main():
             send(f"bestmove {move.uci() if isinstance(move, chess.Move) else '0000'}")
         elif cmd == "quit":
             break
+    memlog = os.environ.get("UCI_MEMLOG")   # sprt.py --docker: peak memory per game (p1-12)
+    if memlog:
+        peak = 0
+        try:
+            import resource   # tools only: bot.py must not import it
+            peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
+        except ImportError:
+            pass
+        try:   # the container's own cgroup peak (cgroup v2), what the arena's 256 MB limit counts
+            peak = max(peak, int(open("/sys/fs/cgroup/memory.peak").read()))
+        except (OSError, ValueError):
+            pass
+        with open(memlog, "a") as f:
+            f.write(f"{peak}\n")
         # setoption, stop, ponderhit, debug: nothing to do (the bot always plays Chess960 rules)
 
 

@@ -17,8 +17,8 @@ on:
       b: {description: "engine B", required: true}
       a_opts: {description: "space-separated NAME=VALUE options for A", default: "", required: false}
       b_opts: {description: "space-separated NAME=VALUE options for B", default: "", required: false}
-      mode: {description: "st | st2 (margin scaled: ts2) | st2x3, st2x4 (ts2, 3 or 4 games per runner) | nodes | nodes-adj", default: "st", required: true}
-      value: {description: "st: SECONDS@NPS_REF (scaled by this runner's bench nodes/s); nodes: N or NA:NB (per-engine budgets)", required: true}
+      mode: {description: "st | st2 (margin scaled: ts2) | st2x3, st2x4 (ts2, 3 or 4 games per runner) | docker (arena emulation, real seconds) | nodes | nodes-adj", default: "st", required: true}
+      value: {description: "st: SECONDS@NPS_REF (scaled by this runner's bench nodes/s); docker: SECONDS (not scaled); nodes: N or NA:NB (per-engine budgets)", required: true}
       pairs: {description: "game pairs per shard", default: "60", required: true}
       shards: {description: "parallel shards (1-32)", default: "16", required: true}
       start: {description: "first opening index (1-based) of shard 0", default: "1", required: true}
@@ -79,6 +79,14 @@ jobs:
           }
           fetch https://github.com/Disservin/fastchess/releases/download/v1.8.3-alpha/fastchess-linux-x86-64.tar 'fastchess' tools/bin/fastchess
           fetch https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-linux-x86-64-universal.tar.gz 'stockfish*' tools/bin/stockfish
+      # p1-12 arena emulation: the organisers run each bot in its own Linux container (Python 3.11,
+      # 1 CPU, 256 MB). One small image per shard; sprt.py --docker starts a fresh container per game.
+      - name: arena image
+        if: inputs.mode == 'docker'
+        run: |
+          printf 'FROM python:3.11-slim\nCOPY requirements.txt /tmp/\nRUN pip install -q --no-cache-dir -r /tmp/requirements.txt\n' > arena.Dockerfile
+          docker build -q -t ysl-arena -f arena.Dockerfile .
+          rm arena.Dockerfile
       - name: play the shard
         run: |
           set -euo pipefail
@@ -100,6 +108,9 @@ jobs:
               fi
               conc=2; [[ "$MODE" == st2x* ]] && conc=${MODE#st2x}
               limit=(--st "$st"); book=tools/books/chess960.epd ;;
+            docker)
+              [[ "$VALUE" =~ ^[0-9.]+$ ]] || { echo "value must be SECONDS"; exit 1; }
+              conc=2; limit=(--st "$VALUE" --docker ysl-arena); book=tools/books/chess960.epd ;;
             nodes|nodes-adj)
               [[ "$VALUE" =~ ^[0-9]+(:[0-9]+)?$ ]] || { echo "value must be N or NA:NB"; exit 1; }
               if [[ "$VALUE" == *:* ]]; then
@@ -128,9 +139,11 @@ jobs:
                   slowest = max(slowest, float(t))
           cpu = next((l.split(":", 1)[1].strip() for l in open("/proc/cpuinfo") if l.startswith("model name")), "?")
           nps = re.search(r"(\d+) nodes/s", open("bench.txt").read())
+          mem = [int(x) for x in open("runs/docker-mem.log").read().split()] if os.path.exists("runs/docker-mem.log") else []
           res = {"shard": int(os.environ["SHARD"]), "ptnml": [int(x) for x in pt[-1]] if pt else None,
                  "games": [int(x) for x in g[-1]] if g else None, "timeouts": touts, "slowest_move": slowest,
-                 "cpu": cpu, "nps": int(nps.group(1)) if nps else None}
+                 "cpu": cpu, "nps": int(nps.group(1)) if nps else None,
+                 "mem_peak": max(mem) if mem else None, "mem_logs": len(mem)}
           json.dump(res, open("results.json", "w"))
           print(res)
           EOF
