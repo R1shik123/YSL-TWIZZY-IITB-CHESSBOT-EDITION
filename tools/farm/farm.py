@@ -54,7 +54,9 @@ BOOKS = {"timed": KIT / "tools" / "books" / "chess960.epd", "nodes": KIT / "tool
 ACCOUNT_JOBS = 40     # concurrent Actions jobs on the account (GitHub Pro, p1-10)
 LANE_MAX = 32         # most shards one lane takes when the other lane is idle
 OTHER_RESERVE = 4     # slots kept for each other running workflow (datagen, A3)
-HARD_MARGIN = 0.095   # the bot's arena safety margin (s); ts2 scales it with each machine's st
+# the bot's arena safety margin (s), read from bot.py; ts2 scales it with each machine's st
+HARD_MARGIN = float((re.search(r"^HARD_MARGIN = ([0-9.]+)", (KIT / "my_bot" / "bot.py").read_text(), re.M)
+                     or re.search("(0.095)", "0.095")).group(1))
 PTNML = re.compile(r"Ptnml\(0-2\): \[(\d+), (\d+), (\d+), (\d+), (\d+)\]")
 GAMES = re.compile(r"Games: (\d+), Wins: (\d+), Losses: (\d+), Draws: (\d+)")
 TIMEOUTS = re.compile(r"Player: (\S+)\s+Timeouts: (\d+)")

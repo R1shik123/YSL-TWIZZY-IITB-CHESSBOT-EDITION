@@ -15,7 +15,7 @@ STATUS (each switch is an UPPERCASE flag; ON only after a timed SPRT accepted it
     tempo. OFF: pawn structure, mobility and king attack, king shelter, bishop pair / rook
     files / development, endgame rules: mop-up and "can't win" scaling (USE_EVAL_A4..A8:
     rejected in tests the harness audit voided; being re-tested).
-  Safety: stop at min(70% of the limit, limit - 0.095 s); root draw guard (don't throw a
+  Safety: stop at limit - 0.076 s (p1-16: one absolute margin, measured in the Docker arena emulation); root draw guard (don't throw a
     win away with a move that draws at once); forced moves search the reply instead;
     generic rules mode (board.outcome() at every node) when the board isn't standard.
 
@@ -57,12 +57,14 @@ gc.disable()
 # Anything derived from them at import is rebuilt by on_options_changed().
 
 # Fractions of time_limit, measured from the moment get_move() is called.
-HARD_STOP = 0.70   # the search gives up here, whatever it is doing
+HARD_STOP = 1.0    # share of the limit the search may use; 1.0 since p1-16 (the deadline is time_limit - HARD_MARGIN)
 SOFT_STOP = 0.45   # unused since Phase 1 (time can't be banked, so we search up to HARD_STOP); name kept
 WARM_UP = 0.15     # seconds of throwaway search at import (p1-16): the arena times import separately (5 s),
                    # so the first real move no longer pays for cold code paths
-HARD_MARGIN = 0.095  # seconds: the search also stops this long before time_limit (the referee's
-                     # process overhead is a fixed cost, so short limits need more than the 30% of HARD_STOP)
+HARD_MARGIN = 0.076  # seconds the search stops before time_limit (p1-16). The time outside the bot is a fixed
+                     # number of ms, not a share of the limit: over 116k Docker-emulated moves it was 0.9 ms at
+                     # p50, 4.9 ms at p99.9 and 101 ms at worst (one stall); 101 - 25 ms keeps even that stall
+                     # 25 ms inside the referee's 50 ms tolerance. 0.174 / 0.424 / 0.924 s at 0.25 / 0.5 / 1.0 s.
 
 MATE = 100_000     # mate in `ply` plies scores MATE - ply
 DRAW = 0           # neutral draw score (the search uses draw_score(ply), which adds contempt)
@@ -2135,7 +2137,7 @@ def _warm_up():
     if WARM_UP <= 0:
         return
     board = chess.Board("r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P4/2PBPN2/PP1N1PPP/R1BQ1RK1 w - - 0 8", chess960=True)
-    get_move(board, WARM_UP / 0.70 + HARD_MARGIN)
+    get_move(board, WARM_UP + HARD_MARGIN)
     TT[:] = [None] * TT_SIZE
     GEN = 0
     for k in KILLERS:
