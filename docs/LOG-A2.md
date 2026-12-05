@@ -2,6 +2,28 @@
 
 Newest entry first. Decisions are numbered D-nnn and stay valid until a later entry replaces them.
 
+## 5 Dec 2026 (Sat), 15:30 UTC: T-a H1, review of B2's burst, D2 started
+
+- T-a (A4-A8 all on vs off, timed ts1 st 0.25, Actions, [0, 20]): H1, Elo +76.9 +/- 28.3, 496 games, LLR +5.96,
+  0 time losses (ef22270). All five eval terms are on in main. B2 also pushed: speed pass + void lines
+  (7ab6584), eval_bias.py (6155b96), relabel.py (150e5cf, 2baabac).
+- A2 checks on main: tune.py --check 2000/2000 with all flags; mirror 0 mismatches; eval_bias --selftest
+  PST_N 0.502, mobility 1.998-2.001 (max family error 0.006); relabel.py identical output on two runs
+  (60 rows, 2000 nodes, ~13 rows/s on one sandbox core; depths 1-4 there).
+- Eval cost after the speed pass (sandbox, cumulative): off 3.32, A4 3.83, A5 9.82, A6 12.29, A7 13.85,
+  A8 14.77 us. No gain from the speed pass within sandbox noise; A6 grew +1.6 us from the castling term.
+- D-023 `board.clean_castling_rights()` costs 0.92 us a call (raw attribute 0.05 us). Raw `castling_rights`
+  equalled the clean value in all 34,783 positions of 400 random Chess960 playouts (A2 test). B2: use the raw
+  attribute in A6 and features.py.
+- D-024 T-b next: A5 off vs main (H1 = removal pays -> drop A5; H0 = keep). Then Texel round 1 (p2-03) on
+  D1-A + D2.
+- D2 on Actions: run 47535221242, 8 shards x 750 games, 3000 nodes, seed 7000, main 686305b (eval on, LMR, IIR).
+
+Cross-lane, for A1 / B1
+- `_key_std` (SEARCH) calls `b.clean_castling_rights()` for every key: ~0.9 us per node. `b.castling_rights`
+  gives the same value in played positions (D-023), so the swap is a pure speed change (bench node counts may
+  shift because keys change). A1's call.
+
 ## 5 Dec 2026 (Sat), afternoon: new protocol, eval-bias diagnostic
 
 - D-020 Adopted A1's p1-07 for P2: eval decisions only from timed Actions SPRTs (st 0.25, plain Chess960
@@ -134,6 +156,7 @@ Decisions
 Eval speed history (us/call, cold / warm)
 - v1 skeleton: 1.10 / 1.03 (A2 sandbox)
 - p2-02 9bcd975 (A2 sandbox, min of 4 passes): flags off 3.01; cumulative A4 3.17, A5 9.46, A6 10.35, A7 11.76, A8 12.96
+- main ef22270 (all on, speed pass + castling term): off 3.32; A4 3.83, A5 9.82, A6 12.29, A7 13.85, A8 14.77; eval_bench 22.1 cold / 14.9 warm
 - v2 (`58d03af`): 4.65 us/call (B1's bench, LOG-A1); eval_bench 3.97 / 3.75 (A2 sandbox); B2 laptop pending
 
 Open questions
