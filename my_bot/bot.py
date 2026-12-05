@@ -75,6 +75,7 @@ NMP_DIV = 4
 LMR_MIN_DEPTH = 3
 LMR_BASE = 0.75
 LMR_DIV = 2.25
+LMR_SHALLOW = 6     # below this depth a late move is reduced by at most one ply (p1-07)
 LMP_DEPTH = 4
 LMP_BASE = 3
 FUT_DEPTH = 3
@@ -93,6 +94,7 @@ USE_RFP = True
 USE_FUT = True
 USE_SEE = False
 USE_IIR = False
+USE_CM = False      # countermove heuristic (p1-07)
 
 # Root draw guard (BUILD_SPEC 4a): when winning by at least GUARD_SCORE, don't play a move that
 # draws at once if another root move scored within GUARD_LOSS of the best.
@@ -431,6 +433,7 @@ HARD = 0.0                   # hard deadline of the running search (perf_counter
 _CAP = 1 << 62               # node cap of the running search (NODE_LIMIT or "never")
 KILLERS = [[0, 0] for _ in range(MAX_PLY)]                       # two quiet cutoff moves per ply
 HISTORY = [[[0] * 64 for _ in range(64)] for _ in (0, 1)]        # [turn][from][to] quiet-move scores
+COUNTER = [[0] * 64 for _ in range(64)]   # [prev from][prev to] -> the quiet move (enc) that refuted it
 REP = set()                  # keys of earlier game positions that can still repeat
 PATH = []                    # keys of the positions on the current search path (root first)
 ROOT_SCORES = {}             # root move -> score in the last finished iteration (draw guard)
@@ -558,9 +561,15 @@ def see(board, m):
 
 def order_moves(board, moves, ply):
     """Most promising first: captures by MVV-LVA (most valuable victim, least valuable
-    attacker), queen promotions, the two killer moves of this ply, then quiets by history."""
+    attacker), queen promotions, the two killer moves of this ply, the countermove of the
+    opponent's last move (USE_CM), then quiets by history."""
     k1, k2 = KILLERS[ply]
     hist = HISTORY[board.turn]
+    counter = 0
+    if USE_CM and board.move_stack:
+        prev = board.move_stack[-1]
+        if prev:                       # not after a null move
+            counter = COUNTER[prev.from_square][prev.to_square]
     piece_type_at = board.piece_type_at
     is_capture = board.is_capture
     scored = []
@@ -579,7 +588,8 @@ def order_moves(board, moves, ply):
             s = 1_900_000
         else:
             e = enc(m)
-            s = 1_000_000 if e == k1 else 990_000 if e == k2 else hist[m.from_square][m.to_square]
+            s = (1_000_000 if e == k1 else 990_000 if e == k2 else 980_000 if e == counter
+                 else hist[m.from_square][m.to_square])
         scored.append((s, m))
     scored.sort(key=itemgetter(0), reverse=True)
     return [m for _, m in scored]
@@ -792,14 +802,17 @@ def negamax(board, depth, alpha, beta, ply, pv):
                             continue            # the finally clause pops the move
                     # Late move reductions: quiet moves late in the ordering are searched less
                     # deeply first; a fail high is re-searched at full depth.
+                    # Conservative (p1-07): quiet moves only, from the 4th move at PV nodes and the
+                    # 3rd elsewhere, never killers or checking moves, at most one ply below depth
+                    # LMR_SHALLOW.
                     r = 0
-                    if USE_LMR and quiet and depth >= LMR_MIN_DEPTH and searched >= (3 if pv else 1):
+                    if (USE_LMR and quiet and depth >= LMR_MIN_DEPTH and searched >= (3 if pv else 2)
+                            and enc(m) not in killers):
                         if gives_check is None:
                             gives_check = board.is_check()
-                        e = enc(m)
-                        r = (LMR[min(depth, 63)][min(searched, 63)] + (0 if pv else 1)
-                             - (e == killers[0] or e == killers[1]) - gives_check - improving)
-                        r = max(0, min(r, depth - 2))
+                        if not gives_check:
+                            r = LMR[min(depth, 63)][min(searched, 63)] + (0 if pv else 1) - improving
+                            r = max(0, min(r, depth - 2, 1 if depth < LMR_SHALLOW else depth))
                     if searched == 0:
                         s = -negamax(board, depth - 1, -beta, -alpha, ply + 1, pv)
                     elif USE_PVS:
@@ -835,6 +848,10 @@ def negamax(board, depth, alpha, beta, ply, pv):
                                 _hist_add(hist, m, bonus)
                                 for q in quiets:
                                     _hist_add(hist, q, -bonus)
+                                if USE_CM and board.move_stack:
+                                    prev = board.move_stack[-1]
+                                    if prev:
+                                        COUNTER[prev.from_square][prev.to_square] = best_move
                             cut = True
                             break
                 if quiet:
@@ -984,6 +1001,8 @@ def bench_search(board, depth):
     for side in HISTORY:
         for row in side:
             row[:] = [0] * 64
+    for row in COUNTER:
+        row[:] = [0] * 64
     _build_rep(board)
     result = {}
     _iterate(board, list(board.legal_moves), result, depth)
