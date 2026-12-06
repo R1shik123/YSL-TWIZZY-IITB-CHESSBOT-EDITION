@@ -61,10 +61,10 @@ HARD_STOP = 1.0    # share of the limit the search may use; 1.0 since p1-16 (the
 SOFT_STOP = 0.45   # unused since Phase 1 (time can't be banked, so we search up to HARD_STOP); name kept
 WARM_UP = 0.15     # seconds of throwaway search at import (p1-16): the arena times import separately (5 s),
                    # so the first real move no longer pays for cold code paths
-HARD_MARGIN = 0.076  # seconds the search stops before time_limit (p1-16). The time outside the bot is a fixed
-                     # number of ms, not a share of the limit: over 116k Docker-emulated moves it was 0.9 ms at
-                     # p50, 4.9 ms at p99.9 and 101 ms at worst (one stall); 101 - 25 ms keeps even that stall
-                     # 25 ms inside the referee's 50 ms tolerance. 0.174 / 0.424 / 0.924 s at 0.25 / 0.5 / 1.0 s.
+HARD_MARGIN = 0.060  # seconds the search stops before time_limit. The time outside the bot is a fixed number of
+                     # ms, not a share of the limit. 0.060 (night 1, 6 Dec): 4,416 Docker games, ~590k moves at
+                     # 0.25 / 0.5 / 1.0 s incl. 4 games per container, 0 time losses, worst move 13 ms over T
+                     # (referee tolerance 50 ms). 0.190 / 0.440 / 0.940 s at 0.25 / 0.5 / 1.0 s.
 
 MATE = 100_000     # mate in `ply` plies scores MATE - ply
 DRAW = 0           # neutral draw score (the search uses draw_score(ply), which adds contempt)
