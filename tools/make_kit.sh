@@ -4,6 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SHA=$(git rev-parse --short HEAD)
+PY=${PYTHON:-python3}   # a Python with python-chess, e.g. PYTHON=~/venv/bin/python bash tools/make_kit.sh
+"$PY" -c "import chess" 2>/dev/null || { echo "make_kit: $PY has no python-chess; set PYTHON=/path/to/venv/bin/python"; exit 1; }
 OUT=dist/ysl_twizzy_r1_kit
 rm -rf dist && mkdir -p "$OUT/my_bot" "$OUT/baselines" "$OUT/tools/books" "$OUT/docs"
 cp -r core house_bots practice examples "$OUT/"
@@ -20,8 +22,8 @@ for f in wac.epd chess960.epd chess960_tune.epd chess960_holdout.epd starts_tune
 done
 cp docs/ENGINE.md docs/MASTER_LIST.md docs/TRACK_R.md "$OUT/docs/"
 cp versions/CHANGELOG.md "$OUT/docs/CHANGELOG.md"
-BENCH=$(python3 tools/bench.py --quiet | grep -o '[0-9]* nodes' | head -1 | cut -d' ' -f1)
-SIZE=$(python3 -c "import os; print(round(os.path.getsize('my_bot/bot.py') / 1000, 1))")
+BENCH=$("$PY" tools/bench.py --quiet | grep -o '[0-9]* nodes' | head -1 | cut -d' ' -f1)
+SIZE=$("$PY" -c "import os; print(round(os.path.getsize('my_bot/bot.py') / 1000, 1))")
 MARGIN=$(grep -m1 '^HARD_MARGIN' my_bot/bot.py | sed -E 's/^HARD_MARGIN *= *([0-9.]+).*/\1/')
 DATE=$(date '+%d %b %Y %H:%M %Z')
 fill() { sed -e "s/{SHA}/$SHA/g; s/{BENCH}/$BENCH/g; s/{SIZE}/$SIZE/g; s/{MARGIN}/$MARGIN/g; s/{DATE}/$DATE/g" "$1" > "$2"; }

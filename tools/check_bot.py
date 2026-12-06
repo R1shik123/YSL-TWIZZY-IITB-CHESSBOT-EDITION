@@ -23,7 +23,9 @@ WARN means worth a look: slow moves, missed tactics, a slow import.
   7. full game      with --long: failures, slowest move on the referee's clock, peak memory
 
 Timing here is measured around get_move() only. The arena's clock also counts process
-overhead, so this script warns above 75% of the limit and fails above 100%.
+overhead, so this script warns when a move ends less than 35 ms before the limit (with the arena's 50 ms
+tolerance that is 85 ms before a forfeit) and fails above 100%. A fixed gap, not a percentage: our deadline is
+T - HARD_MARGIN (0.060 s), i.e. 76% of 0.25 s but 94% of 1.0 s.
 """
 
 import argparse
@@ -97,7 +99,7 @@ def ask(bot, board, limit):
 def judge_time(label, dt, limit):
     if dt > limit:
         say("FAIL", f"{label}: took {dt:.3f} s, over the {limit} s limit")
-    elif dt > 0.75 * limit:
+    elif dt > limit - 0.035:
         say("WARN", f"{label}: took {dt:.3f} s ({dt / limit:.0%} of the limit); the arena adds overhead")
 
 
@@ -252,7 +254,7 @@ def main():
         else:
             say("OK", f"{r.result} ({r.reason}) after {r.plies} plies")
         slowest = max([t for ts in r.think_times.values() for t in ts], default=0.0)
-        level = "FAIL" if slowest > limit + config.TIME_TOLERANCE else "WARN" if slowest > 0.85 * limit else "OK"
+        level = "FAIL" if slowest > limit + config.TIME_TOLERANCE else "WARN" if slowest > limit - 0.020 else "OK"
         say(level, f"slowest move on the referee's clock: {slowest:.3f} s ({slowest / limit:.0%} of the limit)")
         try:
             import resource
