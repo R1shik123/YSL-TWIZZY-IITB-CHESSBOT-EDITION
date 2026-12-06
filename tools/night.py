@@ -247,7 +247,8 @@ class Night:
         kind = step["kind"]
         if kind in ("sprt", "games", "spsa", "clop"):
             build = {"sprt": self.farm_cmd, "games": self.farm_cmd, "spsa": self.spsa_cmd, "clop": self.clop_cmd}[kind]
-            for attempt in range(3):
+            attempt = outage = 0
+            while attempt < 3:
                 if kind in ("sprt", "games") and self.farm_result(step):
                     return "done"
                 if kind == "clop" and self.clop_done(step):
@@ -265,8 +266,15 @@ class Night:
                 if kind == "clop" and (self.clop_done(step) or code == 0):
                     return "done"
                 tail = (NIGHT / "logs" / f"{lane}-{step.get('name', step['id'])}.log").read_text()[-3000:]
-                wait = 900 if re.search(r"rate limit|API rate|403", tail, re.I) else (60, 300, 600)[attempt]
-                self.log(f"{step['id']} exited {code} without a result; retry {attempt + 1}/2 in {wait}s", lane)
+                if re.search(r"error connecting|connection (?:error|reset|refused|aborted)|temporary failure|"
+                             r"name or service not known|timed out|50[234] ", tail, re.I) and outage < 12:
+                    outage += 1                         # GitHub unreachable (6 Dec 13:50 outage): wait, keep attempts
+                    wait = 900
+                    self.log(f"{step['id']}: GitHub unreachable; retry in {wait}s ({outage}/12, attempts kept)", lane)
+                else:
+                    wait = 900 if re.search(r"rate limit|API rate|403", tail, re.I) else (60, 300, 600)[attempt]
+                    attempt += 1
+                    self.log(f"{step['id']} exited {code} without a result; retry {attempt}/2 in {wait}s", lane)
                 if self.wait(wait):
                     return "interrupted"
             return "failed"

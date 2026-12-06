@@ -405,3 +405,9 @@ B1's report, decisions:
   ones off (FastBoard, SEE, QS checks, RFP/futility/LMP/razoring, null move); lift more on 13 Dec per the playbook.
   Codex A/B (-29.2) was confounded (Codex ran with SEE/ASP/QS checks off and HARD_MARGIN 0.076): re-test with
   USE_SEE=1 USE_ASP=1 ASP_WINDOW=81 USE_QS_CHECKS=1 QS_CHECK_MARGIN=453 HARD_MARGIN=0.06 on Codex's side.
+- D1-084 Correction to D1-083: the night-2 Codex A/B was NOT confounded. B1 read the state files: both sides ran with
+  SEE, QS checks 453 and aspiration 81 (the driver resumes from state files; A3 read the config entry, which only
+  builds new runs), and both got the same time-scaled margin. H0 -29.2 +/- 17.1 stands; the re-test is cancelled and
+  Codex's changes are dropped. Outage 6 Dec ~13:50 UTC cost SPSA #3b its 3 attempts: night.py now treats GitHub
+  connection errors as waits (15 min, up to 12) that do not use up a step's attempts. SPSA #3b waits for Monday:
+  tonight's decision tests matter more for RC1 than 8 h of SPSA.
