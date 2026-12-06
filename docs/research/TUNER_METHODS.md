@@ -105,3 +105,22 @@ Read in full, sections I-IX (cs.princeton.edu/~rpa/pubs/shahriari2016loop.pdf; r
   best-arm race against main would pick the best variant before one SPRT (screen, never the judge).
   Decision unchanged.
 
+## 5. Hansen 2016, "The CMA Evolution Strategy: A Tutorial" (arXiv:1604.00772v1)
+Read in full (39 pp. incl. algorithm summary, implementation notes, MATLAB code, c_cov appendix).
+- Algorithm: sample lambda points from N(m, sigma^2 C); new mean = weighted mean of the mu best (only the
+  RANKING of f is used); C learned by a rank-mu update (rate c_mu ~ mu_eff/n^2) plus a rank-one update along
+  the evolution path (c_1 ~ 2/n^2, cumulation recovers the sign information); step size by cumulative
+  step-length adaptation (path length vs its expected length under random selection). Defaults:
+  lambda = 4 + floor(3 ln n) (n = 5 -> 8, n = 11 -> 11), mu = lambda/2, active (negative) weights since 2016.
+  The covariance needs a time horizon of ~n^2/mu_eff generations; C approximates the inverse Hessian.
+- Noise-relevant remarks in the text itself: a mean learning rate c_m < 1 can help on noisy functions;
+  lower alpha_cov on noisy functions; CSA "fails" to find near-optimal step sizes on very noisy objectives
+  (Beyer & Arnold 2003); many equal f-values ("flat fitness") should make you reconsider the objective -
+  with single games (three outcomes) most of a population ties, i.e. selection is nearly random.
+  Restarts with growing population (IPOP) are the advised policy for multimodal problems.
+- Cost in our regime, n = 11 (SPSA #1's set): lambda = 11, mu_eff ~ 3.2, c_1 + c_mu ~ 0.03 -> ~33
+  generations = ~360 candidate evaluations before C is learned. Ranking 11 candidates that differ by
+  5-10 Elo needs ~1,000+ games each (+/-11 Elo at 1 sigma), i.e. ~11k games = ~2.6 h per generation, ~3.6
+  days for one covariance horizon. SPSA uses one game pair per step and needs no ranking. Confirms "no
+  CMA-ES on game results"; CMA-ES remains fine for cheap deterministic objectives (e.g. an inner optimiser).
+
