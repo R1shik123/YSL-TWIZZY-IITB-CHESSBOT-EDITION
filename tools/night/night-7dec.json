@@ -1,25 +1,25 @@
 {
  "_doc": "Overnight plan config for tools/night.py (docs/NIGHT_PLAN_7DEC.md). B1 fills every FILL, then dry-run, smoke test, launch.",
- "until": "FILL: launch time + 10 h, e.g. 2026-12-06T16:30:00+05:30",
- "ref": "FILL: git rev-parse HEAD after git pull (main, pushed)",
+ "until": "2026-12-06T11:42:33+00:00",
+ "ref": "f6f5a05f0b8258313d9604a154e7244e0ea0d3e4",
  "nps_ref": null,
  "hours": 10,
  "stop_launch_min": 10,
  "st": 0.25,
- "python": "python3",
+ "python": "/Users/rishik/bc/YSL-TWIZZY-IITB-CHESSBOT-EDITION/venv/bin/python",
  "accepted": {},
  "adopt": [
   {
    "lane": "T",
    "id": "spsa1-confirm",
    "kind": "sprt",
-   "name": "FILL: farm name of the running SPSA #1 confirmation",
+   "name": "spsa1-confirm",
    "a_opts": {
     "FUT_MARGIN": 105,
     "DELTA_MARGIN": 174,
     "CONTEMPT": 8,
-    "LMR_BASE": 0.739,
-    "LMR_DIV": 2.304
+    "LMR_BASE": 0.7391,
+    "LMR_DIV": 2.3042
    },
    "elo0": 0,
    "elo1": 10,
@@ -30,15 +30,15 @@
    "lane": "T",
    "id": "clop-qs",
    "kind": "clop",
-   "params": "FILL: CLOP params file, e.g. tools/clop_qs.json",
-   "state": "FILL: runs/clop-<params stem>.json",
+   "params": "tools/clop_qs.json",
+   "state": "runs/clop-clop_qs.json",
    "on_done": {
     "lane": "T",
     "step": {
      "id": "qs-sprt",
      "kind": "sprt",
-     "name": "night-qs-checks",
-     "a_opts_from_clop": "FILL: same runs/clop-<params stem>.json",
+     "name": "qs-checks2",
+     "a_opts_from_clop": "runs/clop-clop_qs.json",
      "with_accepted": true,
      "elo0": 0,
      "elo1": 10,
@@ -301,14 +301,14 @@
      "kind": "cmd",
      "after_h": 6.5,
      "est_min": 75,
-     "cmd": "FILL (optional): your exact 238798a ladder command, 4 levels x 304 games, holdout starts, --ref 238798a"
+     "cmd": "for e in 1400 1600 1800 2000; do f=runs/farm-{name}-$e.json; if [ -f $f ]; then {py} tools/farm/farm.py resume $f; else {py} tools/farm/farm.py run --name {name}-$e --a versions/ysl-238798a.py --b stockfish$e --st 0.25 --nps-ref {nps} --ref {ref} --actions --only '' --actions-shards 4 --actions-pairs 19 --no-sprt --max-games 304 --starts holdout --save-pgn ; fi || exit 1; done"
     },
     {
      "id": "ladder-final",
      "kind": "cmd",
      "after_h": 6.5,
      "est_min": 75,
-     "cmd": "FILL (optional): same ladder command with --ref {ref} and {accepted} as engine options"
+     "cmd": "for e in 1400 1600 1800 2000; do f=runs/farm-{name}-$e.json; if [ -f $f ]; then {py} tools/farm/farm.py resume $f; else {py} tools/farm/farm.py run --name {name}-$e --a my_bot --b stockfish$e --st 0.25 --nps-ref {nps} --ref {ref} --actions --only '' --actions-shards 4 --actions-pairs 19 --no-sprt --max-games 304 --starts holdout --save-pgn {accepted}; fi || exit 1; done"
     }
    ],
    "evergreen": [
@@ -453,7 +453,7 @@
   "workers": 6,
   "per_game": 8,
   "sweep_min": 45,
-  "stockfish": "FILL: output of `which stockfish` on the Mac",
+  "stockfish": "/Users/rishik/bc/YSL-TWIZZY-IITB-CHESSBOT-EDITION/tools/bin/stockfish",
   "texel_after_h": 5.0,
   "texel_min_rows": 200000,
   "texel_min_left_h": 3.0

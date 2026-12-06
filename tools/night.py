@@ -98,12 +98,11 @@ class Night:
 
     def save(self):
         try:
-            with LOCK:
-                text = json.dumps(self.state, indent=1, default=str)
-            tmp = self.state_path.with_suffix(".tmp")
-            tmp.write_text(text)
-            os.replace(tmp, self.state_path)
-        except Exception as exc:                            # a failed save must never stop the night
+            with LOCK:                      # lanes shared one temp file: one writer at a time
+                tmp = self.state_path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(self.state, indent=1, default=str))
+                os.replace(tmp, self.state_path)
+        except Exception as exc:
             print(f"state save failed: {exc!r}", file=sys.stderr, flush=True)
 
     def log(self, msg, lane="-"):
@@ -149,8 +148,8 @@ class Night:
     def farm_cmd(self, step, lane):
         py, name = self.cfg.get("python", "python3"), step["name"]
         statef = KIT / "runs" / f"farm-{name}.json"
-        if statef.exists():
-            return [py, "tools/farm/farm.py", "resume", str(statef)], statef
+        if statef.exists():                                  # Actions only: resume would otherwise add the Mac
+            return [py, "tools/farm/farm.py", "resume", str(statef), "--only", ""], statef
         cmd = [py, "tools/farm/farm.py", "run", "--name", name, "--a", step.get("a", "my_bot"),
                "--b", step.get("b", "my_bot")]
         for side in ("a", "b"):
