@@ -51,12 +51,13 @@ report is written and pushed.
    After 5 minutes: `tail -n 30 runs/night/night.log`. Then close Claude Code; the run does not need it.
    Stop early only with `touch runs/night/STOP` (the report is still written).
 
-## 2. Lanes (36 runners of the 40; 4 left for lichess and A2)
+## 2. Lanes (36 runners of the 40; 4 left for lichess and A2; runner counts updated with lane F, section 10)
 | lane | runners | queue (in order) | evergreen until the deadline |
 |---|---|---|---|
-| T decisions | 14 | SPSA #1 confirmation (resume) -> CLOP QS last samples -> QS-checks SPRT [0, 10] at the CLOP value; then triggers jump the queue: SPSA #2 confirmation, Texel candidate | accepted set vs main at 0.5 s and 1.0 s (non-regression [-10, 0], once each, only if something was accepted); then data games (accepted set vs Stockfish 1600 / 1800 / v4, 800-game chunks, tune starts) |
-| S tuning | 16 | SPSA #2: 5 eval scales + TEMPO, 6,000 pairs, pool Stockfish 1600/1800 + v4, pool share 0.5 | SPSA #3 joint: 11 search + 6 eval parameters, starting from the accepted SPSA #1 values and SPSA #2's final theta, N = 60,000 (runs until stopped; its theta is Tuesday's starting point) |
-| V turn time | 6 | (optional) ladders at >= 6.5 h: 238798a and tonight's final set | Docker timing study, arena clock, rotating chunks: M = 76 ms (today) at 0.25 s; M = 60 ms at 0.25 s; M = 60 ms at 0.25 s with 4 games per 4-vCPU runner (overload, worse than the arena's half-load rule); M = 60 ms at 0.5 s and 1.0 s |
+| T decisions | 12 | SPSA #1 confirmation (resume) -> CLOP QS last samples -> QS-checks SPRT [0, 10] at the CLOP value; then triggers jump the queue: SPSA #2 confirmation, Texel candidate | accepted set vs main at 0.5 s and 1.0 s (non-regression [-10, 0], once each, only if something was accepted); then data games (accepted set vs Stockfish 1600 / 1800 / v4, 800-game chunks, tune starts) |
+| S tuning | 12 | SPSA #2: 5 eval scales + TEMPO, 6,000 pairs, pool Stockfish 1600/1800 + v4, pool share 0.5 | SPSA #3 joint: 11 search + 6 eval parameters, starting from the accepted SPSA #1 values and SPSA #2's final theta, N = 60,000 (runs until stopped; its theta is Tuesday's starting point) |
+| V turn time | 4 | (optional) ladders at >= 6.5 h: 238798a and tonight's final set | Docker timing study, arena clock, rotating chunks: M = 76 ms (today) at 0.25 s; M = 60 ms at 0.25 s; M = 60 ms at 0.25 s with 4 games per 4-vCPU runner (overload, worse than the arena's half-load rule); M = 60 ms at 0.5 s and 1.0 s |
+| F features | 8 | SEE pruning SPRT (coded 4 Dec, never switched on) -> CLOP 320 samples on the 960 trapped-piece terms (USE_TRAPPED=1) -> their SPRT -> CLOP on ASP_WINDOW (USE_ASP=1) -> its SPRT -> PVS re-test | contempt 25 vs 8, each vs Stockfish 1600, 400-game chunks on the same tune starts (data for Round 1, which is against house bots) |
 | D data (Mac) | 0 | every 45 min: new PGNs -> positions -> Stockfish depth-12 labels; at >= 5 h with >= 200k rows and >= 3 h left: Texel fit -> candidate -> gates -> push -> priority SPRT in lane T | the same loop |
 Every farm game is saved (`--save-pgn`), so lanes T, S and V also feed lane D (~80k games tonight).
 
@@ -128,3 +129,46 @@ go into Texel round 3 with tonight's data.
 5. Data: push runs/night/data/sf12-*.csv where A2 can read them (data branch or a release asset), tell A2.
 6. Report to A1 (paste back): the report table, Docker timing summary (moves, time losses, max move time
    minus T, per lane), SPSA #3 theta and pairs, data rows, anything retried or skipped.
+
+## 10. The two overviews the user sent (6 Dec): audit, what changed tonight, and the real bottleneck
+Audit of bot.py against every feature they list:
+| feature | status |
+|---|---|
+| iterative deepening, TT + hash move, null move, LMR, futility + reverse futility, IIR | in (tuned by SPSA #1) |
+| MVV-LVA, 2 killers, history, continuation history | in |
+| quiescence (captures + promotions, no depth cap, delta pruning), check extension, mate-distance pruning | in; QS checks fitted (lane T) |
+| tapered PSTs, Texel-tuned | in (round 1 +29.3; tonight's candidate in lane T) |
+| king shelter relative to the king's actual square (Chess960) | in (_shelter_masks uses the king's square) |
+| SEE pruning of losing captures | coded 4 Dec, OFF on every commit since, no result recorded (MASTER_LIST wrongly said on): SPRT tonight, lane F |
+| aspiration windows | coded, OFF, never fitted: CLOP + SPRT tonight, lane F |
+| PVS | coded, measured -13.8 +/- 10.6 at our depth: re-test on today's engine, lane F |
+| Chess960 cornered bishop, king-trapped rook | MISSING: implemented today from Stockfish 11's source (USE_TRAPPED, off by default, bench unchanged at 157,328; mirror-symmetric on 4,455 real positions; fires in 22% of them): CLOP + SPRT tonight, lane F |
+| PyPy JIT | not ours to choose: the arena runs bot.py in its own interpreter |
+| PeSTO tables | not adopted: third-party tables; ours are Texel-fitted to our own eval and Chess960 data |
+| internal board instead of python-chess inside the search | MISSING: the biggest lever left (below) |
+
+Where we stand: the second overview puts CPython bots at ~15k nodes/s at 1550-1700 (10-15% vs Stockfish
+2000) and PyPy bots at ~60k at 1750-1900 (20-30%). Ours: CPython, 34-37k nodes/s, ~6k nodes a move at
+0.174 s, 24% against our Stockfish-2000 setting, lichess ~1670 (18 games). That is already the top of the
+CPython tier; the 2,100-2,500 bots in the first overview are compiled engines searching ~1M nodes a move.
+
+What we were overlooking (measured today, cProfile of bench): python-chess takes 71% of all self time and
+C builtins another 18% (mostly called by python-chess); our own search and eval code is 9%, evaluate() 7%.
+Move generation is ~25%, push/pop ~18%, legality filtering ~5%. So eval terms are almost free, and the
+ceiling is python-chess's general-purpose board, which the second overview names as the reason fast Python
+bots keep their own board and convert only at the root.
+
+Track R, lean core ("wash the code"), proposed owner B2 from Monday (A1 reviews the gates):
+- FastBoard: bitboards as ints, moves as ints (from | to << 6 | promo << 12 | flags), make/unmake with a small
+  undo tuple, incremental Zobrist key, pseudo-legal generation into lists (no generators, no Move objects),
+  legality checked lazily (own king attacked after make, only for moves actually searched), Chess960 castling
+  from the castling-rights squares, en passant, promotions, repetition from the key history, 50-move rule,
+  200-ply limit.
+- It exposes the attributes evaluate() reads (pawns ... kings, occupied_co, occupied, turn, castling_rights,
+  king(), attacks_mask()), so evaluate() runs unchanged. Root: chess.Board -> FastBoard -> search -> int move
+  -> chess.Move; if that move is not in board.legal_moves, fall back to today's search (never an illegal move).
+- Gates, all required: perft equal to python-chess on 300 Chess960 starts to depth 4 and 2,000 game positions
+  to depth 3; 1M random plies with equal legal-move sets; evaluate() identical on 50k positions; bench >= 1.4x
+  nodes/s with the same best move on >= 90% of 100 fixed-depth positions; Docker timing; timed SPRT [0, 10].
+- Merge only if every gate passes by Wed 9 Dec 12:00 IST (RC1); otherwise shelve. Estimate, not measured:
+  1.5-2x nodes/s, about +0.5-1 ply, roughly +40-80 Elo.

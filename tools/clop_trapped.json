@@ -1,0 +1,12 @@
+{
+ "CORNERED_BISHOP": {
+  "min": 0,
+  "max": 120,
+  "int": true
+ },
+ "TRAPPED_ROOK_MG": {
+  "min": 0,
+  "max": 120,
+  "int": true
+ }
+}

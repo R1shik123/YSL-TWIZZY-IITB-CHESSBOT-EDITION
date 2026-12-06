@@ -1038,6 +1038,14 @@ EVAL_SCALE_KING = 100      # king attack: pieces hitting the zone around the ene
 EVAL_SCALE_PAWNS = 100     # doubled and isolated pawns (A4)
 EVAL_SCALE_PASSED = 100    # passed pawns (A4)
 EVAL_SCALE_SHELTER = 100   # pawn shelter in front of the king (A6)
+# Chess960 trapped pieces (D1-079), copied from Stockfish 11's classical eval: a bishop in its corner behind
+# its own pawn (x2 if a second own pawn follows on that diagonal, x4 if the pawn is blocked), and a rook with
+# <= 3 moves on a file with its own pawn, on the outer side of its own king (x2 once castling rights are gone).
+# SF11 values (pawn 128 / 213): CorneredBishop S(50, 50), TrappedRook S(52, 10); ours scaled to pawn 90 / 115.
+USE_TRAPPED = False
+CORNERED_BISHOP = 35
+TRAPPED_ROOK_MG = 37
+TRAPPED_ROOK_EG = 5
 
 
 # ===== EVALUATION =====
@@ -1246,6 +1254,48 @@ def _endgame(board, score, white, black):
 
 
 
+_CORNERS = ((chess.WHITE, chess.BB_A1, chess.BB_B2, chess.BB_B3, chess.BB_C3),
+            (chess.WHITE, chess.BB_H1, chess.BB_G2, chess.BB_G3, chess.BB_F3),
+            (chess.BLACK, chess.BB_A8, chess.BB_B7, chess.BB_B6, chess.BB_C6),
+            (chess.BLACK, chess.BB_H8, chess.BB_G7, chess.BB_G6, chess.BB_F6))
+
+
+def _trapped(board, occ_w, occ_b):
+    """(mg, eg) from White's view: cornered bishops and king-trapped rooks (USE_TRAPPED, Stockfish 11)."""
+    mg = eg = 0
+    bishops, pawns, occ = board.bishops, board.pawns, board.occupied
+    for color, corner, front, ahead, front2 in _CORNERS:
+        own = occ_w if color else occ_b
+        if bishops & own & corner and pawns & own & front:
+            k = 4 if occ & ahead else (2 if pawns & own & front2 else 1)
+            if not color:
+                k = -k
+            mg -= k * CORNERED_BISHOP
+            eg -= k * CORNERED_BISHOP
+    rights = board.castling_rights
+    for color, own, back in ((chess.WHITE, occ_w, chess.BB_RANK_1), (chess.BLACK, occ_b, chess.BB_RANK_8)):
+        rooks = board.rooks & own
+        king = board.king(color)
+        if not rooks or king is None:
+            continue
+        kf = king & 7
+        own_pawns = pawns & own
+        mult = 1 if rights & back else 2
+        if not color:
+            mult = -mult
+        while rooks:
+            lsb = rooks & -rooks
+            sq = lsb.bit_length() - 1
+            rooks ^= lsb
+            f = sq & 7
+            if (kf < 4) != (f < kf) or not own_pawns & chess.BB_FILES[f]:
+                continue
+            if (board.attacks_mask(sq) & ~own).bit_count() <= 3:
+                mg -= mult * TRAPPED_ROOK_MG
+                eg -= mult * TRAPPED_ROOK_EG
+    return mg, eg
+
+
 def evaluate(board):
     """Static score in centipawns, from the side to move's point of view.
 
@@ -1306,6 +1356,10 @@ def evaluate(board):
                 rights = board.castling_rights
                 mg += _CASTLE_RIGHTS * ((rights & chess.BB_RANK_1).bit_count()
                                         - (rights & chess.BB_RANK_8).bit_count())
+        if USE_TRAPPED:
+            tmg, teg = _trapped(board, occ_w, occ_b)
+            mg += tmg
+            eg += teg
 
     phase = (board.knights.bit_count() + board.bishops.bit_count()
              + 2 * board.rooks.bit_count() + 4 * board.queens.bit_count())

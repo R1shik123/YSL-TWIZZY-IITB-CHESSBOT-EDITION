@@ -194,7 +194,15 @@ class Night:
         py = self.cfg.get("python", "python3")
         statef = KIT / step["state"]
         cmd = [py, "tools/clop.py", "--params", step["params"], "--st", str(self.cfg.get("st", 0.25)),
-               "--nps-ref", str(self.nps), "--save-pgn"] + (["--resume", str(statef)] if statef.exists() else [])
+               "--nps-ref", str(self.nps), "--save-pgn"]
+        if statef.exists():
+            return cmd + ["--resume", str(statef)], statef
+        for opt in step.get("fixed", []):                    # a new fit: feature switch + sizes
+            cmd += ["--fixed", opt]
+        cmd += ["--samples", str(step.get("samples", 320))]
+        for key, flag in (("groups", "--farm-groups"), ("shards_per_group", "--farm-shards"), ("pairs", "--farm-pairs")):
+            if step.get(key):
+                cmd += [flag, str(step[key])]
         return cmd, statef
 
     def fmt(self, text, step):
@@ -252,7 +260,7 @@ class Night:
                     return "done"
                 if kind == "spsa" and code == 0:
                     return "done"
-                if kind == "clop" and self.clop_done(step):
+                if kind == "clop" and (self.clop_done(step) or code == 0):
                     return "done"
                 tail = (NIGHT / "logs" / f"{lane}-{step.get('name', step['id'])}.log").read_text()[-3000:]
                 wait = 900 if re.search(r"rate limit|API rate|403", tail, re.I) else (60, 300, 600)[attempt]

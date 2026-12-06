@@ -374,3 +374,16 @@ B1's report, decisions:
   instead of dropped; Stockfish depth-12 labels blended with results at lam 0.3; mates, |cp| > 2000 and
   unresolved checks dropped; split by game. Tested here: 608 games -> 4,455 positions; 200 labelled in 8 s on
   2 workers, 28% resolved along the PV, 0 left in check; tune.py reads the CSV; tune.py --check gate works.
+\n
+- D1-079 The user's two overviews processed (docs/NIGHT_PLAN_7DEC.md section 10). Audit: every listed search and
+  eval feature is in bot.py except the Chess960 trapped-piece terms and an internal board. Implemented today
+  from Stockfish 11's source (fetched and read): cornered bishop S(50,50) x1/x2/x4 and king-trapped rook S(52,10)
+  x(1 + no castling), scaled to our pawn 90/115 -> USE_TRAPPED, CORNERED_BISHOP 35, TRAPPED_ROOK_MG 37 / EG 5.
+  Off by default: bench 157,328 unchanged; mirror-symmetric on 4,455 real positions (on and off); fire in 22%.
+  Found: USE_SEE has been False on every commit since 4 Dec with no recorded result (MASTER_LIST corrected).
+  Tonight lane F (8 runners): SEE SPRT, CLOP + SPRT for the trapped terms, CLOP + SPRT for ASP_WINDOW, PVS
+  re-test, contempt 25 vs 8 data against Stockfish 1600. Runners now T 12, S 12, F 8, V 4.
+- D1-080 Bottleneck measured (cProfile, bench): python-chess 71% of self time + builtins 18%, our code 9%,
+  evaluate() 7%. Our 34-37k nodes/s is already the top of the overview's CPython tier. The remaining big
+  lever is a lean internal board (Track R, proposed for B2 from Monday, strict gates, merge by Wed 12:00 IST
+  or shelve). PyPy (arena's interpreter) and PeSTO tables (third-party) not adopted.

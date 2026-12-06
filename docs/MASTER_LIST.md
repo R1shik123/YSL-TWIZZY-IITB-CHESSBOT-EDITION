@@ -6,7 +6,7 @@ Status: IN = on main | RUN = test running | NO = tested and dropped (reason) | T
 IN: iterative deepening, alpha-beta negamax, quiescence (captures + queen promotions, delta pruning, pseudo-legal
 captures), TT (2^18, static eval stored at halfmove <= 20, key fix), killers, history (gravity), check extension,
 mate distance pruning, repetition/50-move/200-ply, insufficient material, draw guard (outcome-first), forced move
-warm search, null move, RFP, futility, LMR + IIR (+28.8), SEE (ordering + qsearch), time budget T - 76 ms (+44.7),
+warm search, null move, RFP, futility, LMR + IIR (+28.8), SEE coded but OFF (USE_SEE False since 4 Dec; SPRT 7 Dec night, lane F), time budget T - 76 ms (+44.7),
 import warm-up.
 RUN: SPSA #1 values (FUT 105, DELTA 174, CONTEMPT 8, LMR 0.739 / 2.304) holdout confirmation [0, 10];
 QS checks (USE_QS_CHECKS) at the CLOP margin, SPRT [0, 10] alone.

@@ -50,7 +50,7 @@
  ],
  "lanes": {
   "T": {
-   "shards": 14,
+   "shards": 12,
    "steps": [],
    "evergreen": [
     {
@@ -126,7 +126,7 @@
      "kind": "spsa",
      "params": "tools/spsa_params_spsa2.json",
      "iterations": 6000,
-     "groups": 8,
+     "groups": 6,
      "shards_per_group": 2,
      "pairs": 16,
      "pool": "stockfish1600,stockfish1800,versions/v4.py",
@@ -166,7 +166,7 @@
      "kind": "spsa",
      "params": "runs/night/spsa_params_joint.json",
      "iterations": 60000,
-     "groups": 8,
+     "groups": 6,
      "shards_per_group": 2,
      "pairs": 16,
      "pool": "stockfish1600,stockfish1800,versions/v4.py",
@@ -174,8 +174,127 @@
     }
    ]
   },
+  "F": {
+   "shards": 8,
+   "steps": [
+    {
+     "id": "see",
+     "kind": "sprt",
+     "name": "night-see",
+     "a_opts": {
+      "USE_SEE": 1
+     },
+     "with_accepted": true,
+     "elo0": 0,
+     "elo1": 10,
+     "starts": "holdout",
+     "accept": "A"
+    },
+    {
+     "id": "clop-trapped",
+     "kind": "clop",
+     "params": "tools/clop_trapped.json",
+     "state": "runs/clop-clop_trapped.json",
+     "fixed": [
+      "USE_TRAPPED=1"
+     ],
+     "samples": 320,
+     "groups": 8,
+     "shards_per_group": 1,
+     "pairs": 2,
+     "on_done": {
+      "lane": "F",
+      "step": {
+       "id": "trapped-sprt",
+       "kind": "sprt",
+       "name": "night-trapped",
+       "a_opts_from_clop": "runs/clop-clop_trapped.json",
+       "with_accepted": true,
+       "elo0": 0,
+       "elo1": 10,
+       "starts": "holdout",
+       "accept": "A"
+      }
+     },
+     "est_min": 100
+    },
+    {
+     "id": "clop-asp",
+     "kind": "clop",
+     "params": "tools/clop_asp.json",
+     "state": "runs/clop-clop_asp.json",
+     "fixed": [
+      "USE_ASP=1"
+     ],
+     "samples": 320,
+     "groups": 8,
+     "shards_per_group": 1,
+     "pairs": 2,
+     "on_done": {
+      "lane": "F",
+      "step": {
+       "id": "asp-sprt",
+       "kind": "sprt",
+       "name": "night-asp",
+       "a_opts_from_clop": "runs/clop-clop_asp.json",
+       "with_accepted": true,
+       "elo0": 0,
+       "elo1": 10,
+       "starts": "holdout",
+       "accept": "A"
+      }
+     },
+     "est_min": 100
+    },
+    {
+     "id": "pvs",
+     "kind": "sprt",
+     "name": "night-pvs",
+     "a_opts": {
+      "USE_PVS": 1
+     },
+     "with_accepted": true,
+     "elo0": 0,
+     "elo1": 10,
+     "starts": "holdout",
+     "accept": "A"
+    }
+   ],
+   "evergreen": [
+    {
+     "id": "cont25-sf16",
+     "kind": "games",
+     "name": "night-cont25-sf16",
+     "with_accepted": true,
+     "a_opts": {
+      "CONTEMPT": 25
+     },
+     "b": "stockfish1600",
+     "max_games": 400,
+     "starts": "tune",
+     "pairs": 25,
+     "preemptible": true,
+     "repeat": true
+    },
+    {
+     "id": "cont8-sf16",
+     "kind": "games",
+     "name": "night-cont8-sf16",
+     "with_accepted": true,
+     "a_opts": {
+      "CONTEMPT": 8
+     },
+     "b": "stockfish1600",
+     "max_games": 400,
+     "starts": "tune",
+     "pairs": 25,
+     "preemptible": true,
+     "repeat": true
+    }
+   ]
+  },
   "V": {
-   "shards": 6,
+   "shards": 4,
    "steps": [
     {
      "id": "ladder-base",

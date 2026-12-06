@@ -1,0 +1,7 @@
+{
+ "ASP_WINDOW": {
+  "min": 10,
+  "max": 150,
+  "int": true
+ }
+}
