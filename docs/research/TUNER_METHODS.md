@@ -247,3 +247,31 @@ proof, proofs of Theorems 7-8) and the reference list; nothing in them bears on 
   judging each setting alone. Possible use: choosing among 4-8 DISCRETE variants of a feature with a big
   first round (~1,000 games each vs main), halving, then one SPRT for the winner. Decision unchanged.
 
+## 12. Chaslot, Winands, Szita & van den Herik 2008, "Cross-Entropy for Monte-Carlo Tree Search" (ICGA J. 31(3))
+NOT READ - paywalled (IOS Press, doi 10.3233/ICG-2008-31303; no author copy on Maastricht CRIS). Asked the
+user for the file. Open fallback with the same study: Chaslot's 2010 PhD thesis, chapter 6 ("Optimizing
+Search Parameters using the Cross-Entropy Method"). Known only second-hand until read: Coulom 2011 tested
+this CEM (population 100, elite 10, batch 10 growing x1.15, smoothing 0.9) and CLOP beat it on smooth problems.
+
+## Verdict (11 of 12 read): the decision stands
+"SPSA for joint runs, CLOP for 1-5 new-feature parameters, no CMA-ES" is unchanged for noisy win/loss tuning
+at ~4.2k games/hour. Why, in one place:
+- BO (Snoek, Srinivas, Frazier, Shahriari) is built for tens to a few hundred expensive, nearly noise-free
+  evaluations; a game is a Bernoulli draw, so a GP needs batches of ~400 games per point (~10 points/hour).
+  CLOP already is the binary-GLM branch of model-based optimisation (Shahriari: the model matters more than
+  the acquisition), fitted to every game. BO stays a reserve; if ever run: Matern 5/2, integrated
+  hyperparameters, KG or KGCP acquisition (EI is ill-posed with noise), fantasies to fill the runners.
+- CMA-ES (Hansen 2016, UH 2009, IPOP 2005, Loshchilov & Hutter 2016): ranking needs per-candidate matches of
+  hundreds of games, a covariance horizon costs ~360 candidate evaluations at n = 11 (~3.6 days of farm),
+  CSA is known to fail under heavy noise, UH-CMA-ES is re-sampling plus wider steps, IPOP converged
+  prematurely on its only noisy function, and the HPO success used a low-noise objective with 1,000
+  evaluations on 30 GPUs. No CMA-ES.
+- SPSA (Spall 2000): second-order 2SPSA loses to plain SPSA in high noise at practical budgets; keep 1SPSA
+  with slow gain decay (0.602 / 0.101), A ~ 10% of the planned pairs, clamps, and the FINAL theta.
+- Racing (SMAC's intensify, Hyperband's successive halving): blocked comparisons = our paired starts
+  (already used); aggressive early elimination discards good settings on noise when effects are 1-30 Elo.
+  Allowed use: screening 4-8 DISCRETE variants of a feature with ~1,000 games each in the first round,
+  halving, then one SPRT for the winner. The SPRT stays the only keep/drop judge.
+- Housekeeping found on the way: tools/clop.py deviates from Coulom's algorithm in two details (sigma is the
+  per-point sd of q(x), not the posterior sd of the mean; weights not kept non-increasing). Synthetic check
+  passed; leave it until after submission.

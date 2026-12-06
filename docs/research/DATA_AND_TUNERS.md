@@ -56,3 +56,6 @@ Data: CPW Texel's Tuning Method (Osterlund); Zurichess "Choosing positions for T
 
 ## Data-usage reading COMPLETE (10/10): Texel CPW, Zurichess, Grant, nnue-pytorch datasets, Gomboc et al.,
 ## Buro, Kaufman, Regan & Haworth, Tesauro, David et al. Method papers still owed: BO 4, CMA-ES 4, other 4.
+
+Tuner reading continued in docs/research/TUNER_METHODS.md (12-paper batch, 6 Dec): decision unchanged;
+if BO is ever used, KG/KGCP acquisition rather than EI (noise).

@@ -347,3 +347,9 @@ B1's report, decisions:
   Morning run: 238798a and current main side by side on holdout starts. ELO_PLAN targets are measured so.
 - Lichess bot: 18 games (+1 =5 -12), 1670 +/- 123: different pool, too few games; tracking only.
 - MASTER_LIST.md refreshed (landed speed items, retired oracle, running tests).
+- D1-074 Tuner research batch (docs/research/TUNER_METHODS.md): 11 of 12 papers read in full (Snoek 2012,
+  Srinivas 2010, Frazier 2018, Shahriari 2016, Hansen 2016, Hansen et al. 2009 UH-CMA-ES, Auger & Hansen 2005
+  IPOP, Loshchilov & Hutter 2016, Spall 2000 2SPSA, Hutter et al. 2011 SMAC, Li et al. 2018 Hyperband; its
+  last proof pages cut by the fetch cap). Chaslot et al. 2008 (CEM for MCTS) is paywalled: file requested.
+  None changes D1-070. Refinements: BO only as reserve and then with KG/KGCP; SPSA stays first-order (gains
+  0.602/0.101, A ~ 10%, final theta); racing/halving only as a screen for discrete variants, SPRT judges.
