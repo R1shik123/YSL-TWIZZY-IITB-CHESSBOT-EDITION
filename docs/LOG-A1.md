@@ -312,3 +312,38 @@ Decisions
 - Trend (A1, 10 games current bot vs Stockfish 1500, Round 1 conditions, 6-4): win% lost per move
   3.46 (moves 1-8), 3.41 (9-15), 2.67 (16-30), 1.60 (31+). The opening is the worst phase PER MOVE
   (2x the late game); the middlegame holds the most total loss (61%) because it has more moves.
+
+### 6 Dec morning, new A1 chat (handoff docs/handoff/A1_HANDOFF.md); B1's report on the four open items
+Backfill: three decisions from the previous chat that lived only in the handoff.
+- D1-068 Time budget p1-16: deadline = T - M with one absolute margin M = 76 ms -> 0.174 / 0.424 / 0.924 s.
+  Basis: Docker overhead p99.9 4.9 ms, max 37.9 ms; outside stalls of 56 and 101 ms covered; one ~280 ms
+  stall is uncoverable (the old rule loses it too). Confirmed by B1: SPRT new vs old (Docker, holdout,
+  [0, 10]) H1, Elo +44.7 +/- 13.3, 1984 games, 0 time losses; Docker validations at 0.5 s / 1.0 s: 0 losses
+  in 35.5k / 13.3k moves, slowest 0.458 / 0.930 s, overhead p99.9 4.9 / 5.2 ms. Merged 5a47e48.
+- D1-069 No disk I/O inside a move's clock in anything the arena runs (bot.py logs buffered or off; the
+  farm's per-move time log is written between games, 20b9df9).
+- D1-070 Tuners: SPSA for joint runs of 10+ parameters; CLOP (tools/clop.py, H = 3) for a new feature's
+  1-5 parameters; GP Bayesian optimisation the alternative for small sets; no CMA-ES on game results
+  (basis: docs/research/DATA_AND_TUNERS.md; re-examined against 12 more papers in TUNER_METHODS.md).
+B1's report, decisions:
+- D1-071 SPSA #1 (11 search parameters, old protocol, 8,152 pairs): FUT_MARGIN 120 -> 105, DELTA_MARGIN
+  200 -> 174, CONTEMPT 10 -> 8, LMR_BASE 0.75 -> 0.739, LMR_DIV 2.25 -> 2.304; RFP_MARGIN, RFP_IMPROVING,
+  NMP_BASE, NMP_DIV, LMR_SHALLOW, IIR_DEPTH stayed within rounding of the start. All 11 are runtime globals
+  read by the search (checked in bot.py), so "unchanged" means no measurable gradient at their perturbation
+  size, not a wiring fault. Confirmation running (ts2, holdout, [0, 10], vs current main incl. the new
+  margin): H1 -> the 5 values become main's defaults (CHANGELOG line); H0 -> main keeps its values. SPSA #2
+  (eval scales + TEMPO, new protocol) starts next either way. Checked for SPSA #2: EVAL_SCALE_* multiply at
+  use time (the pawn hash keeps raw terms) and the import warm-up clears the TT, so options take effect.
+- D1-072 QS checks: CLOP on QS_CHECK_MARGIN (0-600) recommends 447, stable over three refits at 256/320
+  samples (1,024 games); SPRT [0, 10] alone at the final value as planned. With it B1 reports the CLOP
+  log's overall score line and the model's predicted score at 0 / 200 / 447 / 600 (interior optimum or
+  edge, and how much the gate is worth).
+- D1-073 Elo ladder (main 238798a, 0.25 s ts2 vs Stockfish at half time, plain Chess960 starts, 304 games
+  per level, 0 time losses): fitted 1724 +/- 22 (95%), about +/- 85 with the misfit. The anchors disagree:
+  vs 1600 implies 1624, the others 1736-1812 (about 5 sigma apart at 304 games), so Stockfish's UCI_Elo
+  levels are not mutually consistent at 0.125 s a move and the absolute number means little. The ladder is
+  a relative instrument from now on: same four levels, same Stockfish time, same starts; a version's gain is
+  the per-level score change converted to Elo and averaged over the levels (each anchor's error cancels).
+  Morning run: 238798a and current main side by side on holdout starts. ELO_PLAN targets are measured so.
+- Lichess bot: 18 games (+1 =5 -12), 1670 +/- 123: different pool, too few games; tracking only.
+- MASTER_LIST.md refreshed (landed speed items, retired oracle, running tests).
