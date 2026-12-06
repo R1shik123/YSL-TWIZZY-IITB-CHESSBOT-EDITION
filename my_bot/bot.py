@@ -1049,28 +1049,44 @@ EVAL_SCALE_PAWNS = 100     # doubled and isolated pawns (A4)
 EVAL_SCALE_PASSED = 100    # passed pawns (A4)
 EVAL_SCALE_SHELTER = 100   # pawn shelter in front of the king (A6)
 
+VARIANT_PRESETS = {"crazyhouse": (100, 173, 169, 305, 394), "atomic": (100, 153, 192, 272, 557)}
+KOTH_STEP = 40
+CHECK_BONUS = 120
 
 # ===== EVALUATION =====
 
 PAWN_HASH = {}
+_EVAL_TYPE = chess.Board
+_EVAL_VARIANT = "chess"
+_EVAL_EXTRAS = False
+_EVAL_POCKETS = _EVAL_KOTH = _EVAL_CHECKS = False
+
+
+def _build_material_tables(preset=None):
+    global MG_W, EG_W, MG_B, EG_B, _POCKET_MG, _POCKET_EG
+
+    def material(phase):
+        return preset if preset is not None else tuple(W[f"MAT_{phase}[{s}]"] for s in "PNBRQ")
+
+    def table(values, phase):
+        rows = [None]
+        for symbol, material in zip(_SYMBOLS[1:], (*values, 0)):
+            rows.append(tuple(material + W[f"PST_{phase}[{symbol}][{sq}]"] for sq in chess.SQUARE_NAMES))
+        return tuple(rows)
+
+    _POCKET_MG, _POCKET_EG = material("MG"), material("EG")
+    MG_W, EG_W = table(_POCKET_MG, "MG"), table(_POCKET_EG, "EG")
+    MG_B = (None,) + tuple(tuple(row[sq ^ 56] for sq in chess.SQUARES) for row in MG_W[1:])
+    EG_B = (None,) + tuple(tuple(row[sq ^ 56] for sq in chess.SQUARES) for row in EG_W[1:])
 
 
 def _build_eval_tables():
     """Fold material into the PSTs and bind phase weights outside the hot loop."""
-    global MG_W, EG_W, MG_B, EG_B, TEMPO, _DOUBLED, _ISOLATED, _BISHOP_PAIR
+    global TEMPO, _DOUBLED, _ISOLATED, _BISHOP_PAIR
     global _ROOK_OPEN, _ROOK_SEMI, _PASSED_MG, _PASSED_EG, _MOB_MG, _MOB_EG
     global _SHELTER_PAWN, _SHELTER_OPEN, _CASTLE_RIGHTS, _UNDEVELOPED
 
-    def table(phase):
-        rows = [None]
-        for symbol in _SYMBOLS[1:]:
-            material = W.get(f"MAT_{phase}[{symbol}]", 0)
-            rows.append(tuple(material + W[f"PST_{phase}[{symbol}][{sq}]"] for sq in chess.SQUARE_NAMES))
-        return tuple(rows)
-
-    MG_W, EG_W = table("MG"), table("EG")
-    MG_B = (None,) + tuple(tuple(row[sq ^ 56] for sq in chess.SQUARES) for row in MG_W[1:])
-    EG_B = (None,) + tuple(tuple(row[sq ^ 56] for sq in chess.SQUARES) for row in EG_W[1:])
+    _build_material_tables(VARIANT_PRESETS.get(_EVAL_VARIANT))
     _DOUBLED, _ISOLATED, _BISHOP_PAIR, _ROOK_OPEN, _ROOK_SEMI = (
         (W[f"{name}_MG"], W[f"{name}_EG"])
         for name in ("DOUBLED", "ISOLATED", "BISHOP_PAIR", "ROOK_OPEN", "ROOK_SEMI")
@@ -1085,6 +1101,42 @@ def _build_eval_tables():
 
 
 _build_eval_tables()
+
+
+def _switch_eval(board):
+    global _EVAL_TYPE, _EVAL_VARIANT, _EVAL_EXTRAS, _EVAL_POCKETS, _EVAL_KOTH, _EVAL_CHECKS
+    variant = board.uci_variant
+    if VARIANT_PRESETS.get(variant) != VARIANT_PRESETS.get(_EVAL_VARIANT):
+        _build_material_tables(VARIANT_PRESETS.get(variant))
+    _EVAL_TYPE, _EVAL_VARIANT = type(board), variant
+    _EVAL_POCKETS = hasattr(board, "pockets")
+    _EVAL_KOTH = variant == "kingofthehill"
+    _EVAL_CHECKS = variant == "3check"
+    _EVAL_EXTRAS = _EVAL_POCKETS or _EVAL_KOTH or _EVAL_CHECKS
+
+
+_CENTER_DISTANCE = tuple(min(chess.square_distance(sq, center)
+                             for center in (chess.D4, chess.E4, chess.D5, chess.E5))
+                         for sq in chess.SQUARES)
+
+
+def _variant_terms(board):
+    mg = eg = 0
+    if _EVAL_POCKETS:
+        white, black = board.pockets[chess.WHITE], board.pockets[chess.BLACK]
+        for piece, mid, end in zip(range(1, 6), _POCKET_MG, _POCKET_EG):
+            difference = white.count(piece) - black.count(piece)
+            mg += difference * mid
+            eg += difference * end
+    bonus = 0
+    if _EVAL_KOTH:
+        wk, bk = board.king(chess.WHITE), board.king(chess.BLACK)
+        if wk is not None and bk is not None:
+            bonus += KOTH_STEP * (_CENTER_DISTANCE[bk] - _CENTER_DISTANCE[wk])
+    if _EVAL_CHECKS:
+        remaining = board.remaining_checks
+        bonus += CHECK_BONUS * (remaining[chess.BLACK] - remaining[chess.WHITE])
+    return mg + bonus, eg + bonus
 
 
 def _nfill(bits):
@@ -1259,11 +1311,13 @@ def evaluate(board):
 
     Tapered evaluation: a middlegame and an endgame score are summed separately and
     blended by the phase (how much non-pawn material is left: 24 = all, 0 = none)."""
+    if type(board) is not _EVAL_TYPE:
+        _switch_eval(board)
     occ_w = board.occupied_co[chess.WHITE]
     occ_b = board.occupied_co[chess.BLACK]
+    pawns, knights, bishops, rooks, queens = board.pawns, board.knights, board.bishops, board.rooks, board.queens
     mg = eg = 0
-    for pt, bb_all in ((1, board.pawns), (2, board.knights), (3, board.bishops),
-                       (4, board.rooks), (5, board.queens), (6, board.kings)):
+    for pt, bb_all in ((1, pawns), (2, knights), (3, bishops), (4, rooks), (5, queens), (6, board.kings)):
         tm, te = MG_W[pt], EG_W[pt]
         bb = bb_all & occ_w
         while bb:                               # walk the set bits: lowest bit, square, clear it
@@ -1281,7 +1335,7 @@ def evaluate(board):
             eg -= te[sq]
             bb ^= lsb
     if USE_EVAL_A4 or USE_EVAL_A5 or USE_EVAL_A6 or USE_EVAL_A7:
-        wp, bp = board.pawns & occ_w, board.pawns & occ_b
+        wp, bp = pawns & occ_w, pawns & occ_b
         if USE_EVAL_A4 or USE_EVAL_A7:
             pawn_mg, pawn_eg, pass_mg, pass_eg, open_files, semi_w, semi_b = _pawn_terms(wp, bp)
             if USE_EVAL_A4:
@@ -1289,12 +1343,11 @@ def evaluate(board):
                 mg += pawn_mg * EVAL_SCALE_PAWNS // 100 + pass_mg * EVAL_SCALE_PASSED // 100
                 eg += pawn_eg * EVAL_SCALE_PAWNS // 100 + pass_eg * EVAL_SCALE_PASSED // 100
             if USE_EVAL_A7:
-                bishops = board.bishops
                 pair = ((bishops & occ_w).bit_count() >= 2) - ((bishops & occ_b).bit_count() >= 2)
-                rooks_w, rooks_b = board.rooks & occ_w, board.rooks & occ_b
+                rooks_w, rooks_b = rooks & occ_w, rooks & occ_b
                 open_count = (rooks_w & open_files).bit_count() - (rooks_b & open_files).bit_count()
                 semi_count = (rooks_w & semi_w).bit_count() - (rooks_b & semi_b).bit_count()
-                minors = board.knights | bishops
+                minors = knights | bishops
                 back = ((minors & occ_w & chess.BB_RANK_1).bit_count()
                         - (minors & occ_b & chess.BB_RANK_8).bit_count())
                 mg += pair * _BISHOP_PAIR[0] + open_count * _ROOK_OPEN[0] + semi_count * _ROOK_SEMI[0]
@@ -1315,14 +1368,17 @@ def evaluate(board):
                 mg += _CASTLE_RIGHTS * ((rights & chess.BB_RANK_1).bit_count()
                                         - (rights & chess.BB_RANK_8).bit_count())
 
-    phase = (board.knights.bit_count() + board.bishops.bit_count()
-             + 2 * board.rooks.bit_count() + 4 * board.queens.bit_count())
+    phase = knights.bit_count() + bishops.bit_count() + 2 * rooks.bit_count() + 4 * queens.bit_count()
     if phase > 24:
         phase = 24
     s = mg * phase + eg * (24 - phase)
     score = s // 24 if s >= 0 else -(-s // 24)  # round toward zero so mirrored positions score exactly opposite
     if USE_EVAL_A8:
         score = _endgame(board, score, occ_w, occ_b)
+    if _EVAL_EXTRAS:
+        mg, eg = _variant_terms(board)
+        extra = mg * phase + eg * (24 - phase)
+        score += extra // 24 if extra >= 0 else -(-extra // 24)
     return (score if board.turn == chess.WHITE else -score) + TEMPO
 
 
