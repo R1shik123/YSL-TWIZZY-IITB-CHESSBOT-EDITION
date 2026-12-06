@@ -386,3 +386,8 @@ B1's report, decisions:
   evaluate() 7%. Our 34-37k nodes/s is already the top of the overview's CPython tier. The remaining big
   lever is a lean internal board (Track R, proposed for B2 from Monday, strict gates, merge by Wed 12:00 IST
   or shelve). PyPy (arena's interpreter) and PeSTO tables (third-party) not adopted.
+- D1-081 Organisers confirmed (6 Dec, 11:59) that our own board / move generator / make-unmake inside the search
+  is allowed if the returned move is verified against board.legal_moves and python-chess handles variants. Track R
+  is now the top engineering lever (python-chess = 71% of self time). Plan: docs/TRACK_R.md (Stage 1 FastBoard
+  subclass, Stage 2 int-move core), gates via the new tools/core_parity.py (self-tested: python-chess vs itself
+  passes; a board that drops castling fails on perft). Go / no-go Wed 9 Dec 12:00 IST; the submission never waits.
