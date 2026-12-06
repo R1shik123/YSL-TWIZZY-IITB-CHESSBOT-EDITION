@@ -1,5 +1,5 @@
 {
- "_doc": "Night 2b (6 Dec 16:00 -> 22:33 UTC, A1): night 2 reconfigured onto Monday's highest-value work. Ref = main (history switches in, off). Lanes: T 6 (SPSA #2 re-test resume; data vs SF2100/2400), U 8 (CLOP correction history 480 -> SPRT), V 4 (CLOP capture history 320 -> SPRT), F 8 (LMP CLOP resume -> SPRT), S 6 (SPSA #3b resume, pool SF1800/2100/2400), no lane D (Mac CPU for the hand Texel refit; 807k rows labelled); T also runs the refit's SPRT once versions/texel_r2c.py is on main (gates passed). FastBoard SPRT runs outside (8).",
+ "_doc": "Night 2b (6 Dec 16:00 -> 22:33 UTC, A1): night 2 reconfigured onto Monday's highest-value work. Ref = main (history switches in, off). Lanes: T 6 (SPSA #2 re-test resume; data vs SF2100/2400), U 8 (CLOP correction history 480 -> SPRT), V 4 (Round 2 stand-in ladder at 0.5 s vs SF1800/2100/2400, 152 games each; then CLOP capture history 320 -> SPRT), F 8 (LMP CLOP resume -> SPRT), S 6 (SPSA #3b resume, pool SF1800/2100/2400), no lane D (Mac CPU for the hand Texel refit; 807k rows labelled); T also runs the refit's SPRT once versions/texel_r2c.py is on main (gates passed). FastBoard SPRT runs outside (8).",
  "until": "2026-12-06T22:33:41+00:00",
  "ref": "2b32b4632fdd072bd9f59de8c4f89ca12a8cc277",
  "nps_ref": null,
@@ -103,6 +103,13 @@
   "V": {
    "shards": 4,
    "steps": [
+    {
+     "id": "r2-ladder",
+     "kind": "cmd",
+     "name": "night2b-r2-ladder",
+     "est_min": 120,
+     "cmd": "for e in 1800 2100 2400; do f=runs/farm-{name}-$e.json; if [ -f $f ]; then {py} tools/farm/farm.py resume $f --only ''; else {py} tools/farm/farm.py run --name {name}-$e --a my_bot --b stockfish$e --st 0.5 --ts 2 --nps-ref {nps} --ref {ref} --actions --only '' --actions-shards 4 --actions-pairs 19 --no-sprt --max-games 152 --starts holdout --save-pgn {accepted}; fi || exit 1; done"
+    },
     {
      "id": "clop-ch",
      "kind": "clop",
