@@ -82,3 +82,26 @@ Read in full (22 pp., arxiv.org/pdf/1807.02811).
   expensive, few-hundred-evaluation problems; ours is noise-heavy and cheap per sample, where CLOP's
   per-game logistic model is the better fit. Decision unchanged; BO note refined (KG/KGCP, not EI).
 
+## 4. Shahriari, Swersky, Wang, Adams & de Freitas 2016, "Taking the Human Out of the Loop: A Review of
+## Bayesian Optimization" (Proc. IEEE 104(1))
+Read in full, sections I-IX (cs.princeton.edu/~rpa/pubs/shahriari2016loop.pdf; reference list skimmed).
+- Framing: surrogate model + acquisition; the loss is simple regret (only the final recommendation counts,
+  "best-arm identification / pure exploration") or cumulative regret. Model selection and tuning are
+  simple-regret problems - ours too.
+- Their main claim: the choice of statistical model matters far more than the acquisition heuristic.
+  Models covered: beta-Bernoulli bandit with Thompson sampling (independent arms, A/B tests), Bayesian linear
+  models, GLMs for BINARY outcomes (logit/probit link, Laplace or MCMC posterior), then GPs (Matern kernels,
+  marginal likelihood, O(n^3)); sparse GPs give bad uncertainty; random forests (SMAC) extrapolate badly and
+  are overconfident away from data.
+- Acquisitions: PI (too greedy), EI (incumbent = best observation; for very noisy objectives use the best
+  posterior MEAN as target), GP-UCB, Thompson sampling, entropy search / PES, portfolios (GP-Hedge, ESP).
+  Practical: integrate GP hyperparameters out, optimise the acquisition with multistart L-BFGS / DIRECT /
+  CMA-ES (CMA-ES appears only as the inner optimiser of a cheap function), input warping for
+  nonstationarity, heteroscedastic noise, parallel proposals (constant liar, kriging believer, fantasies).
+  Theory exists only for fixed hyperparameters (GP-UCB) or noise-free EGO.
+- For us: a game result IS a Bernoulli/GLM observation, and the review's "model first" lesson supports
+  CLOP's design (a quadratic LOGISTIC model of each game, i.e. the binary-GLM branch of BO with a different
+  sampling rule). For a choice among a few DISCRETE variants of a feature, a beta-Bernoulli Thompson /
+  best-arm race against main would pick the best variant before one SPRT (screen, never the judge).
+  Decision unchanged.
+
