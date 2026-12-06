@@ -144,3 +144,17 @@ Read in full (accepted author version, HAL inria-00276216, 20 pp. incl. the MATL
   hundreds of games, and lambda >= 8 candidates per generation. Coulom tested UH-CMA-ES on win-rate
   problems and it left the box / did not work. Decision unchanged: no CMA-ES, even with UH.
 
+## 7. Auger & Hansen 2005, "A Restart CMA Evolution Strategy With Increasing Population Size" (CEC 2005)
+Read in full (8 pp. incl. result tables; sci2s.ugr.es copy of the CEC paper).
+- IPOP-CMA-ES: run the default CMA-ES until a stop criterion fires (flat fitness history, tolerance on x,
+  no effect along an axis or coordinate, condition number > 1e14), then restart from a random point with
+  the population doubled (factors 1.5-5 judged reasonable). Bigger populations make the search more global.
+- CEC 2005 suite (25 functions, n = 10/30/50, budget n x 10^4 evaluations, 25 runs each): same as a
+  local-restart CMA-ES on unimodal functions; on multimodal ones IPOP significantly better in 29 of 60
+  cases, worse in 4. Final populations reached ~640. On the one NOISY function (noisy Schwefel 1.2) it
+  converged prematurely for n = 30 and 50 because the step size shrank too fast.
+- For us: a remedy for multimodality bought with 10^5-10^6 evaluations; our tuning problems are local
+  (a new feature's margins around a sensible default, CLOP's no-local-optima assumption), each evaluation
+  is a noisy match, and the paper's only noisy case shows exactly the failure we would face. Irrelevant to
+  the decision except as one more data point against CMA-ES on noisy objectives. Decision unchanged.
+
