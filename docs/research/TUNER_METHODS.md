@@ -200,3 +200,26 @@ text extraction, prose, conditions, proofs outline, tables and conclusions compl
   whole run (FUT/DELTA in SPSA #1 drifted steadily, averaging would bias them back to the start).
   Decision unchanged: no 2SPSA.
 
+## 10. Hutter, Hoos & Leyton-Brown 2011, "Sequential Model-Based Optimization for General Algorithm
+## Configuration" (LION 5) - SMAC
+Read in full (17 pp., cs.ubc.ca/~hutter/papers/11-LION5-SMAC.pdf).
+- Problem: one configuration minimising a cost (runtime) over a SET of instances, with categorical and
+  numerical parameters. SMBO loop: fit model -> select promising configurations (EI on log runtime, found by
+  multistart local search plus 10,000 random samples, alternated with purely random configurations) ->
+  intensify.
+- Intensify (their key component): every challenger is compared with the incumbent on the SAME
+  <instance, seed> pairs (blocked comparison, lower variance); the incumbent gets one extra run each time (up
+  to 2,000), the challenger runs 1, 2, 4, ... times and is dropped the moment its mean is worse, or replaces
+  the incumbent once it has as many runs and is not worse. Deliberately "aggressive": no significance test.
+  ROAR = random configurations + this racing; already competitive on small spaces (4 params), weak on
+  CPLEX's 76. SMAC = ROAR + a random-forest model (10 trees; handles categorical parameters and instance
+  features; prediction variance from the spread across trees).
+- Results: 17 scenarios (SAPS 4 params, SPEAR 26, CPLEX 76), 30 CPU-min to 5 h budgets, 5 s captimes:
+  SMAC best or tied everywhere; full continuous spaces beat discretised ones by 1.15-1.65x.
+- For us: blocked comparisons on identical instances = our paired starts (already in the farm). Aggressive
+  racing would drop good challengers by noise: a truly +5 Elo setting is behind main after N games almost
+  half the time, so racing without a test only works when effects are large relative to per-run noise
+  (runtime ratios of 1.15-50x here, a few % score for us). SMAC targets many categorical parameters and
+  instance sets; our tuning sets are 1-5 numeric parameters (CLOP) or 10-20 smooth ones (SPSA). SPRT stays
+  the judge. Decision unchanged.
+
