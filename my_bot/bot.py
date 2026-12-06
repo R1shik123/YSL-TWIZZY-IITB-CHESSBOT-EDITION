@@ -1368,6 +1368,424 @@ def on_options_changed():
 on_options_changed()
 
 
+USE_FASTBOARD = False
+
+
+class _Undo:
+    __slots__ = ("piece", "victim", "occupied", "rights", "ep", "clock", "checks", "memo")
+
+    def __init__(self, board, piece, victim):
+        self.piece = piece
+        self.victim = victim
+        self.occupied = board.occupied
+        self.rights = board.castling_rights
+        self.ep = board.ep_square
+        self.clock = board.halfmove_clock
+        self.memo = board._memo
+        self.checks = board._checks
+
+
+class FastBoard(chess.Board):
+    """Search-only standard board. Rare special moves retain the library undo record."""
+    _checks = None
+    _memo = None
+    _positions = {}
+    _names = (None, "pawns", "knights", "bishops", "rooks", "queens", "kings")
+
+    _types = None
+    _types_suspended = False
+
+    def __init__(self, *args, **kwargs):
+        self._types_suspended = True
+        super().__init__(*args, **kwargs)
+        self._types_suspended = False
+
+    def piece_type_at(self, square):
+        types = self._types
+        if types is None:
+            if self._types_suspended:
+                return super().piece_type_at(square)
+            types = [None] * 64
+            for pt, name in enumerate(self._names[1:], 1):
+                for sq in chess.scan_forward(getattr(self, name)):
+                    types[sq] = pt
+            self._types = types
+        return types[square]
+
+    @classmethod
+    def from_board(cls, board):
+        copy = board.copy()
+        copy.__class__ = cls
+        return copy
+
+    def push(self, move):
+        src, dst = move.from_square, move.to_square
+        a, b = _SQ[src], _SQ[dst]
+        us = self.turn
+        if not move:
+            self._stack.append(_Undo(self, 0, 0))
+            self.move_stack.append(move)
+            self.ep_square = None
+            self.fullmove_number += not us
+            self.halfmove_clock += 1
+            self.turn = not us
+            self._checks = self._memo = None
+            return
+        if (src == dst or move.promotion or move.drop or self.promoted & (a | b)
+                or self.occupied_co[us] & b or self.ep_square == dst
+                or (not self.chess960 and self.kings & a)
+                or (not self._stack and self.clean_castling_rights() != self.castling_rights)):
+            self._types = None
+            self._types_suspended = True
+            try:
+                super().push(move)
+            finally:
+                self._types_suspended = False
+            self._checks = self._memo = None
+            return
+        pt = self.piece_type_at(src)
+        name = self._names[pt]
+        capture = bool(self.occupied & b)
+        victim = self._names[self.piece_type_at(dst)] if capture else None
+        self._stack.append(_Undo(self, pt, self._types[dst] or 0))
+        self._types[src], self._types[dst] = None, pt
+        self.move_stack.append(move)
+        if capture:
+            setattr(self, victim, getattr(self, victim) ^ b)
+            self.occupied_co[not us] ^= b
+        setattr(self, name, getattr(self, name) ^ (a | b))
+        self.occupied_co[us] ^= a | b
+        self.occupied = self.occupied_co[0] | self.occupied_co[1]
+        self.castling_rights &= ~(a | b)
+        if pt == chess.KING:
+            self.castling_rights &= ~(chess.BB_RANK_1 if us else chess.BB_RANK_8)
+        self.ep_square = (src + dst) // 2 if pt == chess.PAWN and abs(dst - src) == 16 else None
+        self.halfmove_clock = 0 if capture or pt == chess.PAWN else self.halfmove_clock + 1
+        self.fullmove_number += not us
+        self.turn = not us
+        self._checks = self._memo = None
+
+    def pop(self):
+        undo = self._stack[-1]
+        if not isinstance(undo, _Undo):
+            self._checks = self._memo = None
+            self._types = None
+            return super().pop()
+        self._stack.pop()
+        move = self.move_stack.pop()
+        if not undo.piece:
+            self.fullmove_number -= self.turn
+            self.turn = not self.turn
+            self.halfmove_clock, self.ep_square = undo.clock, undo.ep
+            self._checks, self._memo = undo.checks, undo.memo
+            return move
+        if self._types is not None:
+            self._types[move.from_square] = undo.piece
+            self._types[move.to_square] = undo.victim or None
+        b = _SQ[move.to_square]
+        changed = _SQ[move.from_square] | b
+        name = self._names[undo.piece]
+        setattr(self, name, getattr(self, name) ^ changed)
+        if undo.victim:
+            victim = self._names[undo.victim]
+            setattr(self, victim, getattr(self, victim) ^ b)
+            self.occupied_co[self.turn] |= b
+        self.fullmove_number -= self.turn
+        self.turn = not self.turn
+        self.occupied_co[self.turn] ^= changed
+        self.occupied = undo.occupied
+        self.castling_rights, self.ep_square = undo.rights, undo.ep
+        self.halfmove_clock, self._checks, self._memo = undo.clock, undo.checks, undo.memo
+        return move
+
+    def root(self):
+        board = self.copy()
+        while board.move_stack:
+            board.pop()
+        return board
+
+    def king(self, color):
+        king = self.kings & self.occupied_co[color] & ~self.promoted
+        return king.bit_length() - 1 if king else None
+
+    def checkers_mask(self):
+        if self._checks is None:
+            memo = self._node()
+            cached = memo.get("checkers")
+            if cached is not None:
+                self._checks = cached
+                return cached
+            king = self.king(self.turn)
+            if king is None:
+                self._checks = 0
+            else:
+                self._checks = self.attackers_mask(not self.turn, king)
+            memo["checkers"] = self._checks
+        return self._checks
+
+    def attackers_mask(self, color, sq, occupied=None):
+        side = self.occupied_co[color]
+        if not side & ~self.kings:
+            return _KA[sq] & side
+        memo = self._node()
+        key = (color, sq, occupied)
+        result = memo.get(key)
+        if result is not None:
+            return result
+        side = self.occupied_co[color]
+        occ = self.occupied if occupied is None else occupied
+        result = ((_NA[sq] & self.knights) | (_KA[sq] & self.kings)
+                  | (chess.BB_PAWN_ATTACKS[not color][sq] & self.pawns)) & side
+        diag = (self.bishops | self.queens) & side
+        orth = (self.rooks | self.queens) & side
+        if diag:
+            result |= _DA[sq][_DM[sq] & occ] & diag
+        if orth:
+            result |= (_RA[sq][_RM[sq] & occ] | _FA[sq][_FM[sq] & occ]) & orth
+        memo[key] = result
+        return result
+
+    def is_check(self):
+        return bool(self.checkers_mask())
+
+    @property
+    def legal_moves(self):
+        return list(self.generate_legal_moves())
+
+    def _node(self):
+        if self._memo is None:
+            key = (self.pawns, self.knights, self.bishops, self.rooks, self.queens,
+                   self.kings, self.occupied_co[1], self.turn, self.castling_rights,
+                   self.ep_square, self.promoted, self.chess960)
+            memo = self._positions.get(key)
+            if memo is None:
+                if len(self._positions) >= 16384:
+                    self._positions.clear()
+                self._positions[key] = memo = {}
+            self._memo = memo
+        return self._memo
+
+    # Search treats Move objects as immutable. Pool ordinary moves to avoid
+    # allocating them again at every node; promotion choices are infrequent.
+    _moves = [[chess.Move(src, dst) for dst in range(64)] for src in range(64)]
+
+    def _pseudo_list(self, from_mask, to_mask, captures, checks=None):
+        us = self.turn
+        own, enemy = self.occupied_co[us], self.occupied_co[not us]
+        occ = self.occupied
+        targets = to_mask & (enemy if captures else ~own)
+        result = []
+        pieces = own & from_mask & ~self.pawns
+        while pieces:
+            src = pieces.bit_length() - 1
+            bit = _SQ[src]
+            pieces ^= bit
+            row = self._moves[src]
+            if self.knights & bit:
+                attacks = _NA[src]
+            elif self.kings & bit:
+                attacks = _KA[src]
+            else:
+                attacks = 0
+                if not self.rooks & bit:
+                    attacks = _DA[src][_DM[src] & occ]
+                if not self.bishops & bit:
+                    attacks |= _FA[src][_FM[src] & occ] | _RA[src][_RM[src] & occ]
+            dests = attacks & targets
+            if checks is not None and not checks[2] & bit:
+                dests &= checks[1][self.piece_type_at(src)]
+            while dests:
+                dst = dests.bit_length() - 1
+                dests ^= _SQ[dst]
+                result.append(row[dst])
+        if not captures and self.castling_rights & own and self.kings & own & from_mask:
+            result.extend(self.generate_castling_moves(from_mask, to_mask))
+        pawns = self.pawns & own & from_mask
+        enemy_targets = enemy & to_mask
+        # Only scan pawns that have a capture.
+        origins = pawns & (((enemy_targets & ~_FILE_A) >> 9 | (enemy_targets & ~_FILE_H) >> 7)
+                           if us else ((enemy_targets & ~_FILE_A) << 7 | (enemy_targets & ~_FILE_H) << 9))
+        while origins:
+            src = origins.bit_length() - 1
+            origins ^= _SQ[src]
+            dests = chess.BB_PAWN_ATTACKS[us][src] & enemy_targets
+            while dests:
+                dst = dests.bit_length() - 1
+                dests ^= _SQ[dst]
+                if 8 <= dst < 56:
+                    result.append(self._moves[src][dst])
+                else:
+                    result.extend(chess.Move(src, dst, pt) for pt in (5, 4, 3, 2))
+        if not captures:
+            step = 8 if us else -8
+            single = ((pawns << 8) if us else (pawns >> 8)) & ~occ & chess.BB_ALL
+            double = ((single << 8 & chess.BB_RANK_4) if us else (single >> 8 & chess.BB_RANK_5)) & ~occ
+            if checks is not None:
+                direct = checks[1][chess.PAWN]
+                discovered = pawns & checks[2]
+                one = discovered << 8 if us else discovered >> 8
+                two = one << 8 if us else one >> 8
+                single &= direct | one
+                double &= direct | two
+            for dests, offset in ((single & to_mask, step), (double & to_mask, 2 * step)):
+                while dests:
+                    dst = dests.bit_length() - 1
+                    dests ^= _SQ[dst]
+                    src = dst - offset
+                    if 8 <= dst < 56:
+                        result.append(self._moves[src][dst])
+                    else:
+                        result.extend(chess.Move(src, dst, pt) for pt in (5, 4, 3, 2))
+        if self.ep_square is not None:
+            result.extend(self.generate_pseudo_legal_ep(from_mask, to_mask))
+        return result
+
+    def quiet_checks(self):
+        if not self.occupied_co[self.turn] & ~self.kings:
+            return ()
+        memo = self._node()
+        key = "quiet checks"
+        saved = memo.get(key)
+        if saved is not None:
+            return saved
+        info = check_info(self)
+        moves = self._pseudo_list(self.occupied_co[self.turn], ~self.occupied, False, info)
+        if moves:
+            king = self.king(self.turn)
+            pins = self._slider_blockers(king)
+            moves = [m for m in moves if not m.promotion and not self.is_en_passant(m)
+                     and self._is_safe(king, pins, m) and gives_check(self, m, info)]
+        memo[key] = moves
+        return moves
+
+    def generate_pseudo_legal_captures(self, from_mask=chess.BB_ALL, to_mask=chess.BB_ALL):
+        # All interior positions are reached by legal moves (or a legal
+        # null-move probe), so the opposing king is never a capture target.
+        if not self.occupied_co[not self.turn] & ~self.kings:
+            return iter(())
+        memo = self._node()
+        key = "captures" if from_mask == to_mask == chess.BB_ALL else ("captures", from_mask, to_mask)
+        moves = memo.get(key)
+        if moves is None:
+            memo[key] = moves = self._pseudo_list(from_mask, to_mask, True)
+        return iter(moves)
+
+    def generate_legal_moves(self, from_mask=chess.BB_ALL, to_mask=chess.BB_ALL):
+        memo = self._node()
+        key = "legal" if from_mask == to_mask == chess.BB_ALL else ("legal", from_mask, to_mask)
+        moves = memo.get(key)
+        if moves is None:
+            memo[key] = moves = self._legal_list(from_mask, to_mask)
+        return iter(moves)
+
+    def _king_only_moves(self, king, from_mask, to_mask):
+        """A lone king can only step. Compute enemy coverage once for all its targets."""
+        if not from_mask & _SQ[king]:
+            return []
+        us = self.turn
+        enemy = self.occupied_co[not us]
+        targets = _KA[king] & to_mask
+        occ = self.occupied ^ _SQ[king]
+        enemy_king = self.king(not us)
+        if enemy_king is not None:
+            targets &= ~_KA[enemy_king]
+        pawns = enemy & self.pawns
+        if pawns:
+            attacks = (((pawns & ~_FILE_A) >> 9 | (pawns & ~_FILE_H) >> 7) if us else
+                       ((pawns & ~_FILE_A) << 7 | (pawns & ~_FILE_H) << 9))
+            targets &= ~attacks
+        others = enemy & ~(self.kings | self.pawns)
+        while others and targets:
+            sq = others.bit_length() - 1
+            bit = _SQ[sq]
+            others ^= bit
+            if self.knights & bit:
+                targets &= ~_NA[sq]
+            else:
+                if not self.rooks & bit:
+                    targets &= ~_DA[sq][_DM[sq] & occ]
+                if not self.bishops & bit:
+                    targets &= ~(_RA[sq][_RM[sq] & occ] | _FA[sq][_FM[sq] & occ])
+        row = self._moves[king]
+        return [row[sq] for sq in chess.scan_reversed(targets)]
+
+    def _legal_list(self, from_mask, to_mask):
+        king = self.king(self.turn)
+        if king is None:
+            return list(self.generate_pseudo_legal_moves(from_mask, to_mask))
+        if self.occupied_co[self.turn] == _SQ[king]:
+            return self._king_only_moves(king, from_mask, to_mask)
+        checkers = self.checkers_mask()
+        blockers = self._slider_blockers(king)
+        moves = (self._generate_evasions(king, checkers, from_mask, to_mask) if checkers
+                 else self._pseudo_list(from_mask, to_mask, False))
+        danger = blockers | _SQ[king]
+        ep = self.ep_square
+        return [m for m in moves if (not danger & _SQ[m.from_square] and m.to_square != ep)
+                or self._is_safe(king, blockers, m)]
+
+    def is_legal(self, move):
+        # TT hits often revisit a node whose legal list was generated already.
+        memo = self._node()
+        key = "legal"
+        moves = memo.get(key)
+        return move in moves if moves is not None else super().is_legal(move)
+
+    def is_en_passant(self, move):
+        return self.ep_square == move.to_square and super().is_en_passant(move)
+
+    def _slider_blockers(self, king):
+        memo = self._node()
+        cached = memo.get(("pins", king))
+        if cached is not None:
+            return cached
+        own = self.occupied_co[self.turn]
+        enemy = self.occupied_co[not self.turn]
+        if own == _SQ[king]:
+            return 0
+        snipers = ((_DA[king][0] & (self.bishops | self.queens))
+                   | ((_RA[king][0] | _FA[king][0]) & (self.rooks | self.queens))) & enemy
+        pins = 0
+        while snipers:
+            sq = snipers.bit_length() - 1
+            snipers ^= _SQ[sq]
+            between = chess.between(king, sq) & self.occupied
+            if between & own and not between & (between - 1):
+                pins |= between
+        memo[("pins", king)] = pins
+        return pins
+
+    def _is_safe(self, king, pins, move):
+        src, dst = move.from_square, move.to_square
+        if src == king:
+            if self.occupied_co[self.turn] & _SQ[dst] or (not self.chess960 and self.is_castling(move)):
+                return True
+            return not self.attackers_mask(not self.turn, dst)
+        if dst == self.ep_square and self.is_en_passant(move):
+            return super()._is_safe(king, pins, move)
+        return not pins & _SQ[src] or bool(chess.BB_RAYS[src][dst] & _SQ[king])
+
+    def is_capture(self, move):
+        return bool(self.occupied_co[not self.turn] & _SQ[move.to_square]
+                    or (move.to_square == self.ep_square and self.is_en_passant(move)))
+
+    def gives_check(self, move):
+        src, dst = move.from_square, move.to_square
+        if (move.promotion or not move or self.king(not self.turn) is None
+                or (self.kings & _SQ[src] and self.is_castling(move))
+                or (self.ep_square == dst and self.pawns & _SQ[src])):
+            return super().gives_check(move)
+        return self._direct_check(move, check_info(self))
+
+    def _direct_check(self, move, info):
+        king, checks, blockers = info
+        src, dst = move.from_square, move.to_square
+        pt = self.piece_type_at(src)
+        return bool(checks[pt] & _SQ[dst] or
+                    (blockers & _SQ[src] and not chess.BB_RAYS[king][src] & _SQ[dst]))
+
+
+
 def _key_std(b):
     """Position key for standard boards: the same fields as python-chess's
     _transposition_key(), but "no en passant" is 64 instead of None, because on Python 3.11
@@ -1380,6 +1798,14 @@ def _key_std(b):
            | (k >> 61) << 15 | (w >> 61) << 18)
     return hash((p, n, bi, r, q, k, w, top, b.turn,
                  b.clean_castling_rights(), b.ep_square if b.has_legal_en_passant() else 64))
+
+
+def _key_fast(board):
+    memo = board._node()
+    key = memo.get("repetition key")
+    if key is None:
+        memo["repetition key"] = key = _key_std(board)
+    return key
 
 
 def _key_any(b):
@@ -1500,6 +1926,16 @@ def _cont_add(base, board, m, bonus):
 
 
 def check_info(board):
+    if type(board) is FastBoard:
+        memo = board._node()
+        info = memo.get("check geometry")
+        if info is None:
+            memo["check geometry"] = info = _check_info(board)
+        return info
+    return _check_info(board)
+
+
+def _check_info(board):
     """What gives_check() needs about the enemy king, computed once per node: its square, the
     squares each of our piece types would check it from, and our discovered-check blockers
     (our pieces that alone stand between one of our sliders and that king)."""
@@ -1528,6 +1964,9 @@ def gives_check(board, m, info):
     A move checks if its piece lands on a check square for its type, or if it was a
     discovered-check blocker and leaves the line. Castling, en passant and promotions
     (rare) ask python-chess."""
+    if type(board) is FastBoard and not m.promotion and m.to_square != board.ep_square:
+        if not board.kings & _SQ[m.from_square] or not board.is_castling(m):
+            return board._direct_check(m, info)
     ksq, squares, blockers = info
     frm, to = m.from_square, m.to_square
     pt = board.piece_type_at(frm)
@@ -1692,10 +2131,13 @@ def qsearch(board, alpha, beta, ply, qply=0):
 
     # Quiet checks, first quiescence ply only: the reply is searched with every evasion.
     if USE_QS_CHECKS and qply == 0 and STANDARD and stand + QS_CHECK_MARGIN >= alpha:
-        cinfo = check_info(board)
-        for m in board.generate_legal_moves(board.occupied_co[turn], ~board.occupied):   # non-captures
-            if m.promotion or board.is_en_passant(m) or not gives_check(board, m, cinfo):   # those were searched above
-                continue
+        if isinstance(board, FastBoard):
+            checks = board.quiet_checks()
+        else:
+            cinfo = check_info(board)
+            checks = (m for m in board.generate_legal_moves(board.occupied_co[turn], ~board.occupied)
+                      if not m.promotion and not board.is_en_passant(m) and gives_check(board, m, cinfo))
+        for m in checks:
             if QS_CHECK_SEE and see(board, m) < 0:
                 continue
             board.push(m)
@@ -1994,8 +2436,8 @@ def _build_rep(board):
     """REP = keys of the earlier game positions that can still recur: walk back through the
     move history up to the last capture or pawn move (the halfmove clock counts them)."""
     global KEY, STANDARD
-    STANDARD = type(board) is chess.Board
-    KEY = _key_std if STANDARD else _key_any
+    STANDARD = type(board) in (chess.Board, FastBoard)
+    KEY = _key_fast if type(board) is FastBoard else _key_std if STANDARD else _key_any
     REP.clear()
     b = board.copy()
     for _ in range(min(b.halfmove_clock, len(b.move_stack))):
@@ -2078,6 +2520,8 @@ def bench_search(board, depth):
     """Deterministic fixed-depth search for tools/bench.py: fresh tables, no time limit.
     Returns (best_move, score, nodes)."""
     global GEN, NODES, HARD, _CAP
+    if USE_FASTBOARD and type(board) is chess.Board:
+        board = FastBoard.from_board(board)
     TT[:] = [None] * TT_SIZE
     GEN, NODES, HARD, _CAP = 1, 0, float("inf"), 1 << 62
     for k in KILLERS:
@@ -2122,6 +2566,19 @@ def _draw_guard(board, move, score):
 
 
 def get_move(board: chess.Board, time_limit: float) -> chess.Move:
+    if USE_FASTBOARD and type(board) is chess.Board:
+        start = time.perf_counter()
+        try:
+            move = _choose_move(FastBoard.from_board(board), time_limit)
+            if "error" not in LAST_INFO and "fallback" not in LAST_INFO and move in board.legal_moves:
+                return move
+        except Exception:
+            pass
+        return _choose_move(board.copy(), max(0.0, time_limit - (time.perf_counter() - start)))
+    return _choose_move(board, time_limit)
+
+
+def _choose_move(board, time_limit):
     start = time.perf_counter()
     hard_deadline = start + min(HARD_STOP * time_limit, time_limit - HARD_MARGIN)
     soft_deadline = start + SOFT_STOP * time_limit

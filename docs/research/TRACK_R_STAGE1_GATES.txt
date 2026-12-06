@@ -1,0 +1,16 @@
+Track R Stage 1 local handoff
+Base main: 1dde237 (includes SEE, quiet checks, aspiration)
+Local commit: 28b9927 on track-r-stage1-local
+Python 3.11.9, chess 1.11.2. The delivered switch defaults to False.
+Decision: below the 1.30x speed threshold.
+
+Quick parity passed: 40 starts at depth 3 (336,958 nodes); 150 game positions at depth 2 (139,676 nodes); 120 games, 32,070 plies.
+Full parity passed: 300 starts at depth 4 (56,213,659 nodes); 2,000 game positions at depth 3 (60,215,603 nodes); 3,500 games, 945,440 plies.
+Evaluation: equal scores in 50,000/50,000 positions. Random Chess960 games from seed 873401, including conversions from nonempty histories.
+Root checks: referee FEN and move history preserved, threefold repetition preserved, injected illegal fast result invoked the reference-board search.
+Bench: six depth-five runs per build in alternating order with no concurrent test jobs; fresh bot module per position. Median 33,668 nodes/s on unmodified main and 41,731 on enabled FastBoard (1.2395x). All eight best moves, scores, and individual node counts matched on every run. Total 140,811 nodes per run.
+Enabled check_bot: 25 OK, 0 WARN, 0 FAIL.
+Full validator: PASSED, 62 MB peak memory with FastBoard enabled; PASSED, 44 MB with the delivered default.
+Source SHA-256: 448b4ca9f304fc922e46234d4547d7f0e06a717c572101646d91a8f13f8b2477
+
+A1 re-check (6 Dec, Linux x86 sandbox, 1 CPU): SHA-256 matches; vs main only USE_FASTBOARD (False), FastBoard, _Undo, _check_info, _choose_move, _key_fast added, no tunable or table changed, no banned imports; bench 140,811 nodes with the switch off and on; nodes/s over 3 alternating runs: main 36,858 / 39,654 / 37,998, FastBoard 41,286 / 41,253 / 41,972 (1.09x here vs 1.24x on the Mac: the gain depends on the CPU); core_parity quick PASS (same counts); validate.py on Python 3.11.15 with the switch on PASSED, 98 KB of the 100 KB limit, peak 49 MB, max think 0.175 s. Size: 99,920 bytes, 2,480 bytes under the 102,400-byte limit.
