@@ -158,3 +158,20 @@ Read in full (8 pp. incl. result tables; sci2s.ugr.es copy of the CEC paper).
   is a noisy match, and the paper's only noisy case shows exactly the failure we would face. Irrelevant to
   the decision except as one more data point against CMA-ES on noisy objectives. Decision unchanged.
 
+## 8. Loshchilov & Hutter 2016, "CMA-ES for Hyperparameter Optimization of Deep Neural Networks" (ICLR 2016
+## workshop, arXiv:1604.07269)
+Read in full (8 pp. incl. supplementary figures and the 19-parameter table).
+- Claim: BO tends to win at small budgets (below ~10 evaluations per hyperparameter), CMA-ES at larger ones,
+  and CMA-ES parallelises by design (lambda = 30 candidates on 30 GPUs); larger lambda also helps with noise
+  and multimodality. No noise handling (UH) or surrogate was used.
+- Experiment: 19 hyperparameters of an MNIST convnet (Adam/AdaDelta, batch selection), each evaluation a
+  5- or 30-minute training run, 1,000 evaluations. CMA-ES kept improving and beat GP-BO (Spearmint EI and PES,
+  noisy and noiseless settings), SMAC and TPE after ~200 evaluations; Spearmint was no better than random
+  sampling early on and its O(n^3) cost made proposing 30 points take ~30 minutes after 100 evaluations.
+- For us: their objective (validation error) is a low-noise number per evaluation; ours needs hundreds of
+  games before one candidate can be ranked against another. 8k game pairs of SPSA budget would buy ~5 CMA-ES
+  generations of lambda = 30 at 100 games per candidate - nothing. The budget rule (BO/model-based for small
+  budgets per parameter, population methods for large ones) is consistent with CLOP for 1-5 parameters; for
+  10+ parameters under heavy noise SPSA's one-pair gradient steps remain the efficient use of games.
+  Decision unchanged.
+
