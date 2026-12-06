@@ -223,3 +223,27 @@ Read in full (17 pp., cs.ubc.ca/~hutter/papers/11-LION5-SMAC.pdf).
   instance sets; our tuning sets are 1-5 numeric parameters (CLOP) or 10-20 smooth ones (SPSA). SPRT stays
   the judge. Decision unchanged.
 
+## 11. Li, Jamieson, DeSalvo, Rostamizadeh & Talwalkar 2018, "Hyperband: A Novel Bandit-Based Approach to
+## Hyperparameter Optimization" (JMLR 18(185))
+Read: sections 1-6, appendix A (experiment details) and appendix B proofs up to Theorem 5's step 2
+(arxiv.org/pdf/1603.06560 = JMLR version). The fetch cap cut the last ~6 pages (rest of the Theorem 5
+proof, proofs of Theorems 7-8) and the reference list; nothing in them bears on the practical question.
+- Idea: speed up random search by adaptive resource allocation. SuccessiveHalving gives n random
+  configurations a small resource r, keeps the best 1/eta, multiplies r by eta, repeats. Hyperband runs
+  several such "brackets" trading many-configurations-little-resource against few-configurations-full-
+  resource, because the right trade-off is unknown (inputs: max resource R, eta = 3 or 4; "repeat forever").
+- Experiments: convnets on CIFAR-10/MRBI/SVHN (resource = iterations): Hyperband >10x faster than SMAC, TPE,
+  Spearmint; SMAC with learning-curve early stopping competitive on SVHN. 117 OpenML data sets (resource =
+  subsample): little gain, overheads dominate, "random 2x" beat everything. Kernel least squares 30x, random
+  features 6x. The most aggressive bracket alone was usually best. Gains are largest when most random
+  configurations are bad and low-resource results already rank them.
+- Theory: pure-exploration, non-stochastic infinite-armed bandit; for STOCHASTIC arms (loss = mean of j noisy
+  pulls, deviation ~ 1/sqrt(j)) it matches known best-arm lower bounds up to logs: identifying the best of K
+  costs ~ log(K) log(1/delta) sum_i Delta_i^-2 pulls.
+- For us: arms = settings, pulls = games, Delta = score gap. A 5-30 Elo gap is a score gap of ~0.007-0.04, so
+  each arm needs ~600-20,000 games to be separated from the best - early halving rounds on a few dozen games
+  discard on noise. Our searches start at sensible defaults where few settings are terrible and the
+  differences that matter are small; CLOP pools nearby samples through one quadratic model instead of
+  judging each setting alone. Possible use: choosing among 4-8 DISCRETE variants of a feature with a big
+  first round (~1,000 games each vs main), halving, then one SPRT for the winner. Decision unchanged.
+
