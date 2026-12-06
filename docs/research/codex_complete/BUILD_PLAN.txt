@@ -1,0 +1,51 @@
+YSL Twizzy • Local development plan for rounds 1 and 2
+
+Reference builds
+Use the bot inside ysl_twizzy_best_9e1d542_ttkeep.zip as the baseline throughout. Save its source and the delivered candidate in separate directories. Record their SHA-256 hashes with every match. Use Python 3.11 and chess 1.11.2. Keep all testing local using the existing kit. The commands below run from the kit repository. BASE and CAND point to the two bot.py files. No GitHub runner or cloud service is needed.
+
+1. Establish whether the delivered build wins at each clock
+Run colour-swapped games on the same Chess960 starts. Keep the two clocks as separate experiments. Use the kit's local fastchess adapter if its free binary is installed.
+
+  python tools/sprt.py --a "$CAND" --b "$BASE" --st 0.25 --elo0 0 --elo1 10 --alpha .05 --beta .05 --seed 10625 --book tools/books/chess960_holdout.epd --concurrency 1
+  python tools/sprt.py --a "$CAND" --b "$BASE" --st 0.50 --elo0 0 --elo1 10 --alpha .05 --beta .05 --seed 10650 --book tools/books/chess960_holdout.epd --concurrency 1
+
+Start with one game at a time. Compare move-time tails and completed search depth to a solo run before adding another worker. Keep the 200-ply cap and play games out. Record mate, draw and timeout reasons. If the game cap is reached without a decision, label the clock inconclusive. If fastchess is unavailable, use the existing kit referee for a predeclared fixed sample instead.
+
+  python tools/match.py --a "$CAND" --b "$BASE" --time 0.25 --games 200 --workers 1 --seed 10625 --log r1-fixed.jsonl --pgn r1-fixed.pgn
+  python tools/match.py --a "$CAND" --b "$BASE" --time 0.50 --games 200 --workers 1 --seed 10650 --log r2-fixed.jsonl --pgn r2-fixed.pgn
+
+Use unique log paths for each experiment. Estimate wall time from the first complete pair without selecting games on outcome. At 120 plies per game and average elapsed move times of 0.18 s and 0.42 s, 1,000 games take roughly 6 and 14 hours on one worker. Measure actual throughput before scheduling. Multiple local workers shorten wall time only while each bot still receives a full core.
+
+2. Isolate which search changes earn their cost
+Make development flags for root reduction, root ordering by subtree size, the static-evaluation cache and capture-search bounds. Freeze everything else. Compare each single ablation against the delivered candidate at each clock. For ordering changes, count completed depth, full-depth re-searches, and cases where the last partial iteration changes the move. For cache changes, count probes, hits, entries discarded and peak memory. Run the fixed-depth bench with both versions. For exact caching changes, require identical fixed-depth best moves and scores before timed games.
+
+Screen on a frozen development subset of tools/books/oracle.jsonl. For each position, record the move and its loss relative to the best labelled move. Compare paired differences at each real clock. Keep a separate, unused confirmation set grouped by source game where known. Avoid selecting features on the final test positions. A higher node rate alone cannot qualify a search change.
+
+3. Tune the clocks independently where the data support it
+Try root reduction starting at quiet move 5, 8 or 12 and at depth 3, 4 or 5. Use a small prespecified grid. Give checking moves, evasions, castling and promotions full depth. Verify every apparent new leader at full depth. For the half-second clock, compare delaying reductions one iteration against the shared policy. For the quarter-second clock, measure how frequently the search abandons an iteration halfway through the root list. Take at most one winner per clock to an independent timed match. Keep a shared setting if the measured differences are too small to reproduce.
+
+4. Improve evaluation from identifiable losses
+Save PGNs against TT_KEEP and a second opponent such as the local Stockfish 1800 or 2100 practice preset. Balance starts and colours for both builds. Audit at least 50 losses or draws per clock with tools/blunder_check.py. Group errors by opening, middlegame and endgame, then inspect the positions driving the largest drops. Two concrete candidates are penalties for minor pieces exposed to enemy pawns in the Chess960 opening, and bonuses for supported advanced passers. Implement one feature at a time with separate middlegame and endgame weights. Estimate weights on development games, check mirror symmetry, and test on new positions. Do not embed positions, move labels or the practice engine in the submission.
+
+5. Release checks
+Test fresh games and long reversible histories. Collect p50, p99 and maximum referee latency, timeout losses, peak process memory, search exceptions and illegal fallbacks. Include en passant, castling from nonstandard files, promotions, repetitions and mate at the draw boundary. If timeout losses recur, isolate cache eviction and history replay in a single-worker run. Re-run quick and full core parity after changes to move generation or reversible state. Validate the exact final ZIP under both --round 1 and --round 2, and confirm its bot.py matches the tested source byte for byte. Preserve the baseline as a per-clock fallback if a candidate loses its independent match.
+
+Two measured cases to reproduce before designing new features
+
+In the quarter-second match, a depth-12 local Stockfish review of four candidate losses found two positions where a quiet king move was preferred. Replay these positions with both bots, cold and with their actual game histories. Record the root rank of the king move, the first completed depth at which it becomes best, and whether it underwent reduction. Repeat at a deeper offline analysis depth before treating the engine's choice as a training target.
+
+  White to move on move 20. Candidate Nd4, review preferred Ke1.
+  4b1k1/p2qp1p1/5pn1/2p5/2n2P2/1QB3P1/P3N1P1/3K3R w - - 1 20
+
+  Black to move on move 21. Candidate exf4, review preferred Kh8.
+  r4rk1/2pp2qp/5pp1/1pP1p3/2n1PP2/1B4P1/1P1PQ2P/4BRK1 b - - 0 21
+
+Try exempting quiet king escapes from root reductions only when a shallow threat probe identifies a forcing continuation. Count extra nodes and test against independent games with exposed kings. Promote the exemption only if it improves those games and passes the clock-specific match.
+
+One draw from start 319 reached the 200-ply cap with the candidate a queen's worth of material ahead. At ply 180 its material lead was only one pawn. Replay the final 30 plies, check whether a forced mate existed before the cap and whether the search could have found a quicker conversion. Use this to decide whether an endgame experiment is warranted. Material at the final ply alone cannot establish a missed win.
+
+Longer engineering experiment if profiling supports it
+
+Profile completed standard games at both clocks, keeping fallback events and time spent scanning mobility separate from board push/pop. If evaluation still dominates, first maintain the material and piece-square sums incrementally in the existing board. Both sums are additive. For each push, subtract the source contribution, add the destination contribution, remove the victim on its actual square, and store both prior sums in the undo record. Castling moves two pieces, en passant removes a pawn off the destination, and promotion replaces the pawn. Null moves preserve both sums. Leave mobility, king safety and pawn structure on the current evaluator for the first experiment. Cross-check the incremental scores after both push and pop across 50,000 positions and all special-move cases. At a fixed node budget the best moves and scores should match. Reject this change if the extra updates cost more than the evaluation work saved on real games.
+
+If move generation and object allocation instead dominate, prototype integer moves on an isolated branch. Encode source, destination and promotion, preserve move-order ties, and translate to chess.Move only at the verified root boundary. Start with the capture search, including check evasions, before expanding to the main search. Run parity at each boundary. Require full legal-set, push/pop, repetition and evaluation parity before timed games. Measure peak memory with both transposition and position caches saturated. Use the same holdout procedure from step 1 at both clocks. This is a separate build experiment, not a dependency for using today's ZIP.
