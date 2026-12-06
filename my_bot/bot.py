@@ -94,6 +94,7 @@ USE_ASP = True
 USE_NMP = True
 USE_LMR = True
 USE_LMP = False
+R2_PARAMS = {}         # Round 2 values (time_limit >= 0.45 s) of the 17 SPSA parameters: name -> value
 USE_TT_KEEP = False  # an UPPER-bound store keeps the slot's old move for the same position (D1, night 2)
 USE_CAPT_HIST = False  # p3-02: capture history orders captures inside the SEE groups
 CH_DIV = 16            # ... its weight: table entry / CH_DIV is added to the MVV-LVA score
@@ -2046,8 +2047,37 @@ def _draw_guard(board, move, score):
     return move
 
 
+def _use_r2():
+    """Round 2 (time_limit >= 0.45 s): put in the values SPSA fitted at 0.5 s, once per game."""
+    global RFP_MARGIN, RFP_IMPROVING, NMP_BASE, NMP_DIV, FUT_MARGIN, LMR_BASE, LMR_DIV, LMR_SHALLOW
+    global IIR_DEPTH, DELTA_MARGIN, CONTEMPT, TEMPO, EVAL_SCALE_MOB, EVAL_SCALE_KING, EVAL_SCALE_PAWNS
+    global EVAL_SCALE_PASSED, EVAL_SCALE_SHELTER
+    p = R2_PARAMS
+    RFP_MARGIN = p.get("RFP_MARGIN", RFP_MARGIN)
+    RFP_IMPROVING = p.get("RFP_IMPROVING", RFP_IMPROVING)
+    NMP_BASE = p.get("NMP_BASE", NMP_BASE)
+    NMP_DIV = p.get("NMP_DIV", NMP_DIV)
+    FUT_MARGIN = p.get("FUT_MARGIN", FUT_MARGIN)
+    LMR_BASE = p.get("LMR_BASE", LMR_BASE)
+    LMR_DIV = p.get("LMR_DIV", LMR_DIV)
+    LMR_SHALLOW = p.get("LMR_SHALLOW", LMR_SHALLOW)
+    IIR_DEPTH = p.get("IIR_DEPTH", IIR_DEPTH)
+    DELTA_MARGIN = p.get("DELTA_MARGIN", DELTA_MARGIN)
+    CONTEMPT = p.get("CONTEMPT", CONTEMPT)
+    TEMPO = p.get("TEMPO", TEMPO)
+    EVAL_SCALE_MOB = p.get("EVAL_SCALE_MOB", EVAL_SCALE_MOB)
+    EVAL_SCALE_KING = p.get("EVAL_SCALE_KING", EVAL_SCALE_KING)
+    EVAL_SCALE_PAWNS = p.get("EVAL_SCALE_PAWNS", EVAL_SCALE_PAWNS)
+    EVAL_SCALE_PASSED = p.get("EVAL_SCALE_PASSED", EVAL_SCALE_PASSED)
+    EVAL_SCALE_SHELTER = p.get("EVAL_SCALE_SHELTER", EVAL_SCALE_SHELTER)
+    R2_PARAMS.clear()                   # applied: later moves skip this
+    on_options_changed()                # LMR table from LMR_BASE / LMR_DIV
+
+
 def get_move(board: chess.Board, time_limit: float) -> chess.Move:
     start = time.perf_counter()
+    if R2_PARAMS and time_limit >= 0.45:
+        _use_r2()
     hard_deadline = start + min(HARD_STOP * time_limit, time_limit - HARD_MARGIN)
     soft_deadline = start + SOFT_STOP * time_limit
 
