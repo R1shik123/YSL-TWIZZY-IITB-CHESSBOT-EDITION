@@ -398,3 +398,10 @@ B1's report, decisions:
   re-search only with >= half the time left, LAST_INFO["fast_fallback"] logged); (2) farm SPRT per the agreed rule
   with 0 fast fallbacks and 0 time losses/crashes in Docker; (3) size: main <= 97,000 bytes after deleting rejected
   code. Speed 1.24x (Mac) / 1.09x (x86). Night-1 base for the RC1 A/B: f6f5a05 (confirmed for A3).
+- D1-083 Finals gates (A3, 6 Dec): any custom rule class turns STANDARD off and costs ~190 Elo (lab-plain, 51 games,
+  -186, 95% -308..-96: 3.2-4.1x nodes). Approved: replace STANDARD with capability flags (moves, endings, state) +
+  RULE_GATES, built by A3 on top of p1/trim. New default for an unknown rule class: keep the rule-independent parts
+  on (TT, killers, history, capture/correction history, IIR, aspiration, mate distance), switch the rule-sensitive
+  ones off (FastBoard, SEE, QS checks, RFP/futility/LMP/razoring, null move); lift more on 13 Dec per the playbook.
+  Codex A/B (-29.2) was confounded (Codex ran with SEE/ASP/QS checks off and HARD_MARGIN 0.076): re-test with
+  USE_SEE=1 USE_ASP=1 ASP_WINDOW=81 USE_QS_CHECKS=1 QS_CHECK_MARGIN=453 HARD_MARGIN=0.06 on Codex's side.
