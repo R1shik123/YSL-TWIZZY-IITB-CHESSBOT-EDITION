@@ -374,7 +374,6 @@ B1's report, decisions:
   instead of dropped; Stockfish depth-12 labels blended with results at lam 0.3; mates, |cp| > 2000 and
   unresolved checks dropped; split by game. Tested here: 608 games -> 4,455 positions; 200 labelled in 8 s on
   2 workers, 28% resolved along the PV, 0 left in check; tune.py reads the CSV; tune.py --check gate works.
-\n
 - D1-079 The user's two overviews processed (docs/NIGHT_PLAN_7DEC.md section 10). Audit: every listed search and
   eval feature is in bot.py except the Chess960 trapped-piece terms and an internal board. Implemented today
   from Stockfish 11's source (fetched and read): cornered bishop S(50,50) x1/x2/x4 and king-trapped rook S(52,10)
