@@ -4,6 +4,24 @@ Newest entry first. Decisions are numbered D3-nnn and stay valid until a later e
 A3 has no builder: hands-on work happens in A3's sandbox; only tested tools and docs are pushed.
 A3 never edits my_bot/bot.py (search and eval changes go to A1/A2 as specs or numbers).
 
+## 6 Dec 2026 (Sun), afternoon: FastBoard review, RC1 checklist, finals drill
+
+- A1 applied A3's patch as 8520bbf. p3-01 now carries A1's Amendment 1 (PAWN_HASH key, no update on
+  aborted searches or mate scores, mate bounds, 1.2 KB budget).
+- Review of p1/fastboard 3c9d43c (A3 sandbox, Python 3.12, USE_FASTBOARD=1). Checked, no risk found:
+  root conversion (copy + class swap; the referee board is never touched); repetition seeding
+  (_key_fast caches _key_std, history popped with python-chess's own pop); variant fallback (fast
+  path only when `type(board) is chess.Board`; rule_lab probes 11/11 PASS with FastBoard on); the
+  returned move is checked against the referee board's legal_moves; memory +9 MB (55 -> 64 MB peak,
+  0.5 s self-play; memo capped at 16,384 positions); a fault injected at 80% of the budget still
+  answers on time (TT shared, same move at 0.25 s).
+  Risks (sent to A1): bot.py is 99,919 bytes LF but 102,568 with CRLF (over 102,400; no
+  .gitattributes); a fast answer rejected after the search makes the fallback play the first
+  generated legal move (tested: Ng5 twice) and the fallback flag is wiped; Dolos not run (its native
+  build needs nodejs.org, blocked in A3's sandbox); 1.09x on x86 for 18.6 KB.
+- docs/RC1_CHECKLIST.md and docs/FINALS_PLAYBOOK.md drafted (A1 to confirm the numbers).
+- Codex A/B (night 2, lane T) not finished yet; A3 looks at it only if it ends H0.
+
 ## 6 Dec 2026 (Sun): A1's requests (a)-(c); rule lab tested
 
 (a) WAC screen on merged main e449d1d (SEE, QS checks, aspiration on). tools/epd_test.py, all 300

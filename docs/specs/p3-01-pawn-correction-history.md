@@ -126,6 +126,14 @@ commit; bench off/on; nodes/s; WAC; non-zero entries and max |entry| after bench
 - Labels that blend in our search score (D-003) shift slightly once this is on. No action unless a
   later relabel is compared against older data.
 
+## Amendment 1 (A1's additions, 6 Dec)
+- Key: reuse PAWN_HASH's key, the `(wp, bp)` tuple: `cidx = hash(pk) & CORR_MASK`, with pk built once
+  per node (or taken from evaluate() if B1 exposes it there).
+- Never update from a clock-aborted search: the update stays after the move loop, outside any
+  try/finally, so OutOfTime unwinds past it. Never update on mate scores (`abs(best) < MATE_BOUND`).
+- The corrected static stays inside the mate bounds (the clamp in "Applying").
+- Size budget: at most 1.2 KB of bot.py for this spec (B1 deletes rejected code first).
+
 ## Later (not this spec)
 QS stand-pat correction (USE_CORR_QS); material and non-pawn tables (sources 2 and 4); the size of
 the correction as a "complexity" signal for LMR or RFP (source 1, "Additional uses").
