@@ -569,7 +569,8 @@ class Night:
         out = KIT / step["out"]
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(merged, indent=1))
-        self.log(f"joint params -> {step['out']}: {', '.join(f'{k}={v['value']}' for k, v in merged.items())}", lane)
+        shown = ", ".join(f"{k}={v['value']}" for k, v in merged.items())   # (3.11: no nested same-quote f-strings)
+        self.log(f"joint params -> {step['out']}: {shown}", lane)
         return "done"
 
     # ---------- report ----------
