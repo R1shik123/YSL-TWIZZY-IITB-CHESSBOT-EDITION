@@ -175,3 +175,28 @@ Read in full (8 pp. incl. supplementary figures and the 19-parameter table).
   10+ parameters under heavy noise SPSA's one-pair gradient steps remain the efficient use of games.
   Decision unchanged.
 
+## 9. Spall 2000, "Adaptive Stochastic Approximation by the Simultaneous Perturbation Method" (IEEE TAC 45(10))
+Read in full (15 pp., author copy jhuapl.edu/spsa/PDF-SPSA/Spall_TAC00.pdf; equations partly lost in the
+text extraction, prose, conditions, proofs outline, tables and conclusions complete). Not paywalled.
+- 2SPSA: two parallel recursions - a stochastic Newton step theta -= a_k * f_k(Hbar_k)^-1 * g_hat, and Hbar_k =
+  running mean of per-iteration Hessian estimates built from two extra one-sided simultaneous-perturbation
+  gradients. 4 loss measurements per iteration whatever the dimension. Asymptotically within a factor ~2 of
+  an optimally tuned 1SPSA (same iterations), with a = 1 needing no tuning; Hbar must be forced positive
+  definite (f_k = sqrt(Hbar^2 + delta I), Hbar + delta I, or diagonal only for large p).
+- Practical guidance: start theta with a stretch of plain 1SPSA, start Hbar at a scaled identity; gains
+  a_k = a/(A+k+1)^0.602, c_k = c/(k+1)^0.101 (the slowest valid decay works best in finite samples); A ~ 5-10%
+  of the planned iterations; for 2SPSA make c 2-10x the per-measurement noise sd (second-order steps are
+  noise-sensitive); average several gradient/Hessian estimates per iteration in high noise; "block" steps
+  whose size exceeds a tolerance (and, in low noise only, steps whose measured loss got worse).
+- Iterate averaging (Polyak-Ruppert) is asymptotically optimal but often useless in finite runs: while iterates
+  still drift monotonically toward the solution, averaging pulls the estimate back toward the start.
+- Numbers: p = 10 quartic with mild noise - 2SPSA needed 5-10x fewer measurements than 1SPSA; with HIGH noise
+  (sigma = 0.10) 2SPSA was WORSE than 1SPSA at the tested budget (better only far more asymptotically); 2SG lost
+  to 1SG in high noise when loss measurements are expensive.
+- For us: a game pair is the most extreme high-noise measurement there is; a Hessian from differences of
+  single-pair gradients is mostly noise, and Spall's own high-noise result says stay first-order. Keep 1SPSA.
+  Transferable checks for SPSA #2: gain exponents 0.602/0.101 and A ~ 10% of pairs (spsa.py uses fishtest-style
+  c_end/r_end - fine), clamps on parameters (we have min/max), report the FINAL theta and don't average the
+  whole run (FUT/DELTA in SPSA #1 drifted steadily, averaging would bias them back to the start).
+  Decision unchanged: no 2SPSA.
+
