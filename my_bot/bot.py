@@ -1,23 +1,10 @@
 """
-YSL TWIZZY: Chessbot League 2026 bot (v3 + p1-08 fixes).
+YSL TWIZZY: Chessbot League 2026 bot.
 
-STATUS (each switch is an UPPERCASE flag; ON only after a timed SPRT accepted it):
-  Search, ON: iterative deepening fail-soft alpha-beta, quiescence (captures, queen
-    promotions, all evasions in check, delta pruning), transposition table (2^18 entries,
-    int moves, kept for the game), ordering (TT move, MVV-LVA, 2 killers, history),
-    check extension, mate-distance pruning, repetition / 50-move / 200-ply draws with
-    contempt, null move (USE_NMP), reverse futility (USE_RFP), futility (USE_FUT).
-    v3 = v2 + those three: +12.8 +/- 7.9 Elo at 0.25 s (5952 games).
-  Search, OFF: late move pruning (USE_LMP: collapses, it prunes real quiet refutations at
-    our depth 4-6); PVS (USE_PVS: -13.8 +/- 10.6 Elo); LMR + IIR, SEE, aspiration windows
-    (USE_LMR, USE_IIR, USE_SEE, USE_ASP: in the timed test queue).
-  Evaluation, ON: tapered material + piece-square tables built from formulas at import,
-    tempo. OFF: pawn structure, mobility and king attack, king shelter, bishop pair / rook
-    files / development, endgame rules: mop-up and "can't win" scaling (USE_EVAL_A4..A8:
-    rejected in tests the harness audit voided; being re-tested).
-  Safety: stop at limit - 0.076 s (p1-16: one absolute margin, measured in the Docker arena emulation); root draw guard (don't throw a
-    win away with a move that draws at once); forced moves search the reply instead;
-    generic rules mode (board.outcome() at every node) when the board isn't standard.
+Every UPPERCASE switch is ON only after a timed SPRT accepted it; versions/CHANGELOG.md has each
+decision and its numbers, docs/ENGINE.md explains the parts. Switches still OFF here are untested
+ideas waiting for their test (LMP, USE_TT_KEEP, capture and correction history); rejected features
+are deleted, not kept behind a switch.
 
 What this file must respect (problem statement + starter kit):
   * get_move(board, time_limit) returns a chess.Move from board.legal_moves.
@@ -104,15 +91,8 @@ FUT_MARGIN = 120
 DELTA_MARGIN = 200   # quiescence: skip a capture that can't lift the score to alpha even with this bonus
 ASP_WINDOW = 81
 IIR_DEPTH = 4
-# p1-11: margins calibrated on our own search (A1, ProbCut method: spread of deep minus static eval
-# over 174 positions from our games, recalibrated on the A4-A8 evaluation). Per depth, because
-# that spread barely grows with depth.
-RFP_M1, RFP_M2, RFP_M3, RFP_M4, RFP_M5, RFP_M6 = 90, 120, 130, 140, 150, 160
-FUT_M1, FUT_M2, FUT_M3 = 220, 300, 310
-RAZOR_M1, RAZOR_M2 = 220, 300
 
 # Phase 2 feature flags: each bundle sets its flag to True when its SPRT accepts it (A/B via UCI).
-USE_PVS = False
 USE_ASP = True
 USE_NMP = True
 USE_LMR = True
@@ -131,12 +111,6 @@ USE_RFP = True
 USE_FUT = True
 USE_SEE = True
 USE_IIR = True
-USE_CM = False      # countermove heuristic (p1-07)
-USE_RFP_TABLE = False     # p1-11: RFP margin from RFP_M1..6, no "improving" term
-USE_FUT_TABLE = False     # p1-11: futility margin from FUT_M1..3
-USE_RAZOR = False         # p1-11: razoring at depth 1-2
-USE_THREAT_ORDER = False  # p1-11: quiet moves onto squares a cheaper enemy piece attacks go last
-USE_CONT_HIST = False     # p1-11: 1-ply continuation history in quiet ordering
 DEBUG_TT_EVAL = False     # tools only (D1-057): check every static eval reused from the TT against evaluate()
 USE_QS_CHECKS = True      # p1-14: quiet checking moves in the first ply of quiescence (standard chess only)
 QS_CHECK_SEE = True       # ... skipping checks whose piece is simply lost (SEE < 0)
@@ -1350,24 +1324,17 @@ HISTORY = [[[0] * 64 for _ in range(64)] for _ in (0, 1)]        # [turn][from][
 CAPT_HIST = [0] * (2 * 6 * 64 * 6)  # [turn][attacker][to][victim], flat, +/-16384 like HISTORY (USE_CAPT_HIST)
 CORR = [[0] * (1 << CORR_BITS) for _ in (0, 1)]  # [turn][pawn key] mean (search - eval) x CORR_GRAIN (USE_CORR)
 CORR_MASK = (1 << CORR_BITS) - 1
-COUNTER = [[0] * 64 for _ in range(64)]   # [prev from][prev to] -> the quiet move (enc) that refuted it
 REP = set()                  # keys of earlier game positions that can still repeat
 PATH = []                    # keys of the positions on the current search path (root first)
 ROOT_SCORES = {}             # root move -> score in the last finished iteration (draw guard)
 TT_EVAL_CHECKED = [0]        # DEBUG_TT_EVAL: how many reused evals were checked
 STATIC = [0] * (MAX_PLY + 1)  # static eval of each node on the path ("improving" compares ply - 2)
 LMR = []                     # late-move reduction table, built by on_options_changed()
-RFP_M = FUT_M = RAZOR_M = ()  # per-depth margins (index = depth), built by on_options_changed()
-# Continuation history (p1-11): CONT[(prev piece, prev to) x (piece, to)], flat, +/-16384 like HISTORY.
-CONT = [0] * (6 * 64 * 6 * 64)
 
 
 def on_options_changed():
     """Rebuild everything derived from the UPPERCASE tunables (tools/uci_bot.py calls this)."""
-    global LMR, TT_SIZE, TT_MASK, TT, RFP_M, FUT_M, RAZOR_M
-    RFP_M = (0, RFP_M1, RFP_M2, RFP_M3, RFP_M4, RFP_M5, RFP_M6)
-    FUT_M = (0, FUT_M1, FUT_M2, FUT_M3)
-    RAZOR_M = (0, RAZOR_M1, RAZOR_M2)
+    global LMR, TT_SIZE, TT_MASK, TT
     # LMR[d][m]: reduce late moves more at higher depth and later in the move list.
     LMR = [[int(LMR_BASE + math.log(d) * math.log(m) / LMR_DIV) if d and m else 0
             for m in range(64)] for d in range(64)]
@@ -1512,24 +1479,6 @@ def see(board, m):
     return gain[0]
 
 
-def _cont_base(board):
-    """Offset of the opponent's last move (piece, destination) in CONT, or -1 (no move, null move)."""
-    if not board.move_stack:
-        return -1
-    prev = board.move_stack[-1]
-    if not prev:
-        return -1
-    pt = board.piece_type_at(prev.to_square)
-    return ((pt - 1) * 64 + prev.to_square) * 384 if pt else -1
-
-
-def _cont_add(base, board, m, bonus):
-    """Continuation-history update with the same gravity as _hist_add."""
-    i = base + ((m.drop or board.piece_type_at(m.from_square)) - 1) * 64 + m.to_square
-    h = CONT[i]
-    CONT[i] = h + bonus - h * abs(bonus) // 16384
-
-
 def check_info(board):
     """What gives_check() needs about the enemy king, computed once per node: its square, the
     squares each of our piece types would check it from, and our discovered-check blockers
@@ -1571,24 +1520,10 @@ def gives_check(board, m, info):
 
 def order_moves(board, moves, ply):
     """Most promising first: captures by MVV-LVA (most valuable victim, least valuable
-    attacker), queen promotions, the two killer moves of this ply, the countermove of the
-    opponent's last move (USE_CM), then quiets by history."""
+    attacker), queen promotions, the two killer moves of this ply, then quiets by history."""
     k1, k2 = KILLERS[ply]
     hist = HISTORY[board.turn]
-    counter = 0
-    if USE_CM and board.move_stack:
-        prev = board.move_stack[-1]
-        if prev:                       # not after a null move
-            counter = COUNTER[prev.from_square][prev.to_square]
     piece_type_at = board.piece_type_at
-    cont = _cont_base(board) if USE_CONT_HIST else -1
-    threats = USE_THREAT_ORDER and STANDARD
-    if threats:
-        them = board.occupied_co[not board.turn]
-        pawns = board.pawns & them
-        minors = pawns | ((board.knights | board.bishops) & them)
-        # cheaper[pt]: enemy pieces worth less than a piece of type pt
-        cheaper = (0, 0, pawns, pawns, minors, minors | (board.rooks & them), 0)
     is_capture = board.is_capture
     scored = []
     for m in moves:
@@ -1612,18 +1547,8 @@ def order_moves(board, moves, ply):
                 s = 1_000_000
             elif e == k2:
                 s = 990_000
-            elif e == counter:
-                s = 980_000
             else:
                 s = hist[m.from_square][m.to_square]
-                if cont >= 0 or threats:
-                    pt = m.drop or piece_type_at(m.from_square)
-                    if cont >= 0:
-                        s += CONT[cont + (pt - 1) * 64 + m.to_square]
-                    # A quiet move onto a square a cheaper enemy piece attacks usually just loses
-                    # the piece: try it after every other quiet move (one bitboard test, no SEE).
-                    if threats and cheaper[pt] and board.attackers_mask(not board.turn, m.to_square) & cheaper[pt]:
-                        s -= 100_000
         scored.append((s, m))
     scored.sort(key=itemgetter(0), reverse=True)
     return [m for _, m in scored]
@@ -1836,16 +1761,9 @@ def negamax(board, depth, alpha, beta, ply, pv):
         # Reverse futility pruning: near the leaves, if the static eval beats beta by a margin
         # that grows with depth, assume the opponent can't recover and cut.
         if USE_RFP and depth <= RFP_DEPTH:
-            margin = (RFP_M[depth] if USE_RFP_TABLE else
-                      RFP_MARGIN * depth - (RFP_IMPROVING if improving else 0))
+            margin = RFP_MARGIN * depth - (RFP_IMPROVING if improving else 0)
             if static - margin >= beta:
                 return static
-        # Razoring: far below alpha near the leaves, only captures can save us; if quiescence
-        # confirms the fail low, trust it.
-        if USE_RAZOR and depth <= 2 and static + RAZOR_M[depth] <= alpha:
-            s = qsearch(board, alpha, beta, ply)
-            if s <= alpha:
-                return s
         # Null-move pruning: let the opponent move twice. If a reduced search still fails high,
         # our real move would too, so cut. Skipped right after a null move and with pawns only
         # (zugzwang, where passing would be an advantage, is common there).
@@ -1908,7 +1826,7 @@ def negamax(board, depth, alpha, beta, ply, pv):
                 # Futility pruning: a quiet move that doesn't give check can't lift a static
                 # eval this far below alpha within the remaining depth.
                 if (USE_FUT and prune_ok and quiet and depth <= FUT_DEPTH and best > -MATE_BOUND
-                        and static + (FUT_M[depth] if USE_FUT_TABLE else FUT_MARGIN * depth) <= alpha):
+                        and static + FUT_MARGIN * depth <= alpha):
                     if cinfo is None:
                         cinfo = check_info(board)
                     checks = gives_check(board, m, cinfo)
@@ -1936,14 +1854,6 @@ def negamax(board, depth, alpha, beta, ply, pv):
                 try:
                     if searched == 0:
                         s = -negamax(board, depth - 1, -beta, -alpha, ply + 1, pv)
-                    elif USE_PVS:
-                        # Principal variation search: after the first move, only prove that a
-                        # move is no better than alpha (null window); re-search if it is.
-                        s = -negamax(board, depth - 1 - r, -alpha - 1, -alpha, ply + 1, False)
-                        if s > alpha and r > 0:
-                            s = -negamax(board, depth - 1, -alpha - 1, -alpha, ply + 1, False)
-                        if pv and alpha < s < beta:
-                            s = -negamax(board, depth - 1, -beta, -alpha, ply + 1, True)
                     elif r > 0:
                         s = -negamax(board, depth - 1 - r, -alpha - 1, -alpha, ply + 1, False)
                         if s > alpha:
@@ -1970,16 +1880,6 @@ def negamax(board, depth, alpha, beta, ply, pv):
                                 _hist_add(hist, m, bonus)
                                 for q in quiets:
                                     _hist_add(hist, q, -bonus)
-                                if USE_CONT_HIST:
-                                    cb = _cont_base(board)
-                                    if cb >= 0:
-                                        _cont_add(cb, board, m, bonus)
-                                        for q in quiets:
-                                            _cont_add(cb, board, q, -bonus)
-                                if USE_CM and board.move_stack:
-                                    prev = board.move_stack[-1]
-                                    if prev:
-                                        COUNTER[prev.from_square][prev.to_square] = best_move
                                 for c in captures:         # tried first, failed: USE_CAPT_HIST
                                     _ch_add(c, -bonus)
                             elif USE_CAPT_HIST and is_capture(m):
@@ -2043,10 +1943,6 @@ def _root(board, root_moves, depth, alpha, beta, result, scores):
         try:
             if best_move is None:
                 s = -negamax(board, depth - 1, -beta, -alpha, 1, True)
-            elif USE_PVS:
-                s = -negamax(board, depth - 1, -alpha - 1, -alpha, 1, False)
-                if alpha < s < beta:
-                    s = -negamax(board, depth - 1, -beta, -alpha, 1, True)
             else:
                 s = -negamax(board, depth - 1, -beta, -alpha, 1, False)
         finally:
@@ -2158,9 +2054,6 @@ def bench_search(board, depth):
     for side in HISTORY:
         for row in side:
             row[:] = [0] * 64
-    for row in COUNTER:
-        row[:] = [0] * 64
-    CONT[:] = [0] * len(CONT)
     _build_rep(board)
     result = {}
     _iterate(board, list(board.legal_moves), result, depth)
@@ -2254,9 +2147,6 @@ def _warm_up():
     for side in HISTORY:
         for row in side:
             row[:] = [0] * 64
-    for row in COUNTER:
-        row[:] = [0] * 64
-    CONT[:] = [0] * len(CONT)
     STATIC[:] = [0] * len(STATIC)
     ROOT_SCORES.clear()
     LAST_INFO.clear()
