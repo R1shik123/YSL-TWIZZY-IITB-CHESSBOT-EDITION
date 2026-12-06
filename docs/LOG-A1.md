@@ -391,3 +391,10 @@ B1's report, decisions:
   is now the top engineering lever (python-chess = 71% of self time). Plan: docs/TRACK_R.md (Stage 1 FastBoard
   subclass, Stage 2 int-move core), gates via the new tools/core_parity.py (self-tested: python-chess vs itself
   passes; a board that drops castling fails on perft). Go / no-go Wed 9 Dec 12:00 IST; the submission never waits.
+- D1-082 FastBoard (p1/fastboard 3c9d43c) on probation after A3's review. Dolos 3.x (A1 sandbox, python, pairwise
+  vs python-chess 1.11.2 chess/__init__.py): FastBoard bot similarity 0.132, longest fragment 15 k-grams, overlap
+  1,746; today's main bot 0.096, longest 5, overlap 1,141. Low copying risk. CRLF size risk fixed by .gitattributes
+  (*.py eol=lf, fa42b47). Merge only if ALL: (1) A3's late-rejection fix (answer from the last finished iteration,
+  re-search only with >= half the time left, LAST_INFO["fast_fallback"] logged); (2) farm SPRT per the agreed rule
+  with 0 fast fallbacks and 0 time losses/crashes in Docker; (3) size: main <= 97,000 bytes after deleting rejected
+  code. Speed 1.24x (Mac) / 1.09x (x86). Night-1 base for the RC1 A/B: f6f5a05 (confirmed for A3).
