@@ -1,0 +1,8 @@
+{
+  "EVAL_SCALE_MOB":     {"value": 100, "min": 50, "max": 150, "c_end": 8, "r_end": 0.002},
+  "EVAL_SCALE_KING":    {"value": 100, "min": 50, "max": 150, "c_end": 8, "r_end": 0.002},
+  "EVAL_SCALE_PAWNS":   {"value": 100, "min": 50, "max": 150, "c_end": 8, "r_end": 0.002},
+  "EVAL_SCALE_PASSED":  {"value": 100, "min": 50, "max": 150, "c_end": 8, "r_end": 0.002},
+  "EVAL_SCALE_SHELTER": {"value": 100, "min": 50, "max": 150, "c_end": 8, "r_end": 0.002},
+  "TEMPO":              {"value": 5,   "min": 0,  "max": 40,  "c_end": 3, "r_end": 0.002}
+}

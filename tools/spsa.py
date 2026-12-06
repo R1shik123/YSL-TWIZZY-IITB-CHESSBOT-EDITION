@@ -74,10 +74,14 @@ def farm_wave(groups, args, state):
     gh = lambda *a: subprocess.run(["gh", *a], capture_output=True, text=True)
     book = sum(1 for line in open(KIT / "tools" / "books" / "chess960_tune.epd") if line.strip())   # D1-061
     runs = []
-    for i, (plus, minus) in enumerate(groups):
+    for i, g in enumerate(groups):
+        # a group is (theta+, theta-) on the same file, or a dict {"a_opts", "b", "b_opts", "start"} (pool runs)
+        if isinstance(g, dict):
+            plus, minus, b, start = g["a_opts"], g.get("b_opts", {}), g["b"], g["start"]
+        else:
+            (plus, minus), b, start = g, state["bot"], f"t{random.randrange(book) + 1}"
         fmt = lambda th: " ".join(f"{k}={round(v) if isinstance(v, int) else round(v, 4)}" for k, v in th.items())
-        start = f"t{random.randrange(book) + 1}"
-        fields = {"ref": state["ref"], "a": state["bot"], "b": state["bot"], "a_opts": fmt(plus), "b_opts": fmt(minus),
+        fields = {"ref": state["ref"], "a": state["bot"], "b": b, "a_opts": fmt(plus), "b_opts": fmt(minus),
                   "mode": "st2", "value": f"{args.st}@{state['nps_ref']}", "pairs": args.farm_pairs,
                   "shards": args.farm_shards, "start": start}
         t0 = time.time()
@@ -85,7 +89,7 @@ def farm_wave(groups, args, state):
         for k, v in fields.items():
             argv += ["-f", f"{k}={v}"]
         r = gh(*argv)
-        title = " ".join(f"farm {start} {state['ref']} {state['bot']} [{fields['a_opts']}] [{fields['b_opts']}]".split())
+        title = " ".join(f"farm {start} {state['ref']} {b} [{fields['a_opts']}] [{fields['b_opts']}]".split())
         run_id = None
         for _ in range(30 if r.returncode == 0 else 0):
             time.sleep(5)
@@ -146,6 +150,10 @@ def main():
     ap.add_argument("--farm-shards", type=int, default=4, help="runners per perturbation (2 games each at a time)")
     ap.add_argument("--farm-pairs", type=int, default=8, help="game pairs per runner")
     ap.add_argument("--save-pgn", action="store_true", help="--farm: keep every game (training data)")
+    ap.add_argument("--pool", help="--farm, SPSA #2 protocol (D1-066): comma-separated pool opponents (e.g. "
+                    "stockfish1400,stockfish1600,versions/v4.py); a --pool-share of the perturbations play theta+ and "
+                    "theta- each against the same pool opponent on the same start instead of each other")
+    ap.add_argument("--pool-share", type=float, default=0.5)
     ap.add_argument("--nps-ref", type=int, help="--farm: reference nodes/s for the ts2 time scaling (default: bench "
                     "here; pass it whenever this machine is busy, or the games get far too little time)")
     ap.add_argument("--ref", help="--farm: commit the runners play (default local HEAD; must be pushed)")
@@ -193,6 +201,9 @@ def main():
             args.st = state["st"]
         while state["k"] < N:
             groups, meta = [], []
+            pool = [x for x in (args.pool or state.get("pool") or "").split(",") if x]
+            state["pool"] = ",".join(pool)
+            book = sum(1 for line in open(KIT / "tools" / "books" / "chess960_tune.epd") if line.strip())
             for _ in range(args.farm_groups):
                 flips, plus, minus, ck = {}, {}, {}, {}
                 for name, p in params.items():
@@ -203,20 +214,35 @@ def main():
                     cast = (lambda v: int(round(v))) if p["int"] else float
                     plus[name] = cast(min(hi, max(lo, p["value"] + ck[name] * flips[name])))
                     minus[name] = cast(min(hi, max(lo, p["value"] - ck[name] * flips[name])))
-                groups.append((plus, minus))
-                meta.append((flips, ck))
+                if pool and random.random() < args.pool_share:
+                    # common random numbers: theta+ and theta- meet the same opponent on the same start and colours
+                    opp, start = random.choice(pool), f"t{random.randrange(book) + 1}"
+                    groups += [{"a_opts": plus, "b": opp, "start": start}, {"a_opts": minus, "b": opp, "start": start}]
+                    meta.append((flips, ck, 2))
+                else:
+                    groups.append((plus, minus))
+                    meta.append((flips, ck, 1))
             results = farm_wave(groups, args, state)
             tot = [0, 0, 0]
-            for (flips, ck), res in zip(meta, results):
-                if res is None:
+            i = 0
+            for flips, ck, nruns in meta:
+                part = results[i:i + nruns]
+                i += nruns
+                if any(r is None for r in part):
                     continue
-                w, l, d = res
+                if nruns == 1:
+                    w, l, d = part[0]
+                    res_wl = w - l                 # theta+ against theta- directly
+                else:
+                    (w, l, d), (w2, l2, d2) = part
+                    # theta+ minus theta- against the same pool opponent; halved to match a direct match's scale
+                    res_wl = ((w - l) - (w2 - l2)) / 2
                 tot = [tot[0] + w, tot[1] + l, tot[2] + d]
                 k = state["k"]
                 for name, p in params.items():
                     a_end = p["r_end"] * p["c_end"] ** 2
                     ak = a_end * (A + N) ** ALPHA / (A + k + 1) ** ALPHA
-                    p["value"] = min(p["max"], max(p["min"], p["value"] + ak * (w - l) / ck[name] * flips[name]))
+                    p["value"] = min(p["max"], max(p["min"], p["value"] + ak * res_wl / ck[name] * flips[name]))
                 state["k"] = k + (w + l + d) // 2
             if not any(results):
                 sys.exit("a whole wave failed: stopping (resume with --resume once the farm works)")
