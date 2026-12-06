@@ -1,0 +1,2 @@
+# A3 review 6 Dec: keep LF in the submission file on every OS (a CRLF checkout of a 2,600-line bot.py adds ~2.6 KB and can cross the 102,400-byte limit).
+*.py text eol=lf
