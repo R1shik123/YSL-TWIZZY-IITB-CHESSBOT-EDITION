@@ -43,3 +43,20 @@ Read in full (9 pp., cs.princeton.edu/~rpa/pubs/snoek2012practical.pdf).
   trade-off). Transferable: Matern 5/2 + integrated hyperparameters if we ever run BO; fantasy batching is
   how a GP-BO would use 16-32 parallel runners. Decision unchanged.
 
+## 2. Srinivas, Krause, Kakade & Seeger 2010, "Gaussian Process Optimization in the Bandit Setting: No Regret
+## and Experimental Design" (ICML)
+Read in full (8 pp., icml.cc/imls/conferences/2010/papers/422.pdf; proofs are in the longer arXiv version).
+- GP-UCB: next x = argmax mu(x) + sqrt(beta_t) sigma(x), beta_t growing like log t. First sublinear bounds on
+  CUMULATIVE regret, O*(sqrt(T beta_T gamma_T)), where gamma_T is the maximal information gain of T samples;
+  gamma_T is O(d log T) for linear kernels, O((log T)^(d+1)) for squared exponential, polynomial in T for
+  Matern (nu > 1). Average regret bounds simple regret, so this is also a convergence rate.
+- Theorem 3 (agnostic case): f in the kernel's RKHS, noise any zero-mean sequence bounded by sigma - which
+  covers single game results (bounded, non-Gaussian) - still sublinear regret with the same algorithm.
+- Experiments (synthetic SE functions, 46 temperature sensors, 357 traffic sensors, noise 5% of signal
+  variance): GP-UCB on par with EI; the theoretical beta_t was too cautious, beta/5 worked better.
+- For us: it optimises the wrong target (cumulative reward while tuning); losing games during tuning costs
+  nothing, only the final setting matters (simple regret, Coulom's framing). Its noise model allows bounded
+  game outcomes, but our signal-to-noise per game is ~0.01-0.04 score against a per-game sd of ~0.4-0.5,
+  so T must be thousands of single games -> a GP over thousands of points must batch games anyway. Gives
+  theory, not a better tool for 1-5 parameters near a known default. Decision unchanged.
+
