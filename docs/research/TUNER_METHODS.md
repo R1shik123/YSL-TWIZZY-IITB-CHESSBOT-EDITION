@@ -60,3 +60,25 @@ Read in full (8 pp., icml.cc/imls/conferences/2010/papers/422.pdf; proofs are in
   so T must be thousands of single games -> a GP over thousands of points must batch games anyway. Gives
   theory, not a better tool for 1-5 parameters near a known default. Decision unchanged.
 
+## 3. Frazier 2018, "A Tutorial on Bayesian Optimization" (arXiv:1807.02811)
+Read in full (22 pp., arxiv.org/pdf/1807.02811).
+- Where BO fits: d <= 20 (best below ~20), simple box, continuous f, budget "a few hundred" evaluations
+  that take minutes to hours, black box, no derivatives, global optimum wanted; noise usually assumed
+  independent Gaussian with constant variance.
+- GP regression (prior mean + kernel; power-exponential or Matern), hyperparameters by MLE, MAP or fully
+  Bayesian sampling. Acquisitions: EI (closed form, assumes the final answer is an evaluated point),
+  knowledge gradient (KG: value of one more sample = expected rise of the MAX OF THE POSTERIOR MEAN; final
+  answer may be unevaluated; computed by simulation / stochastic gradients), entropy search and PES.
+  One-step acquisitions are close to multi-step optimal where that can be computed (KG within 98%).
+- Noise: KG, ES, PES apply unchanged and keep one-step optimality; EI is ill-defined with noise and its
+  heuristic fixes lose to KG "substantially" under heavy noise. The principled noisy EI is Scott et al.'s
+  KGCP (final answer restricted to evaluated points). Parallel: multipoint EI, constant liar, parallel KG
+  (q up to 128). Multi-fidelity / multi-information-source and "random environmental conditions"
+  (maximise the average of f(x, w) over w - our Chess960 starts are exactly such a w) are handled by
+  KG/ES/PES, not by plain EI.
+- For us: if BO is ever run on game results, use KG or KGCP (not EI as in the AlphaGo paper) on batched
+  game scores, constant-liar / parallel KG to fill 16-32 runners, Matern kernel. Our low-fidelity proxies
+  (short TC, node screens) already misled us (D1-031), so no multi-fidelity. A tutorial on noise-light,
+  expensive, few-hundred-evaluation problems; ours is noise-heavy and cheap per sample, where CLOP's
+  per-game logistic model is the better fit. Decision unchanged; BO note refined (KG/KGCP, not EI).
+
