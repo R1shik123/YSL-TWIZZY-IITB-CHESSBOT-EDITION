@@ -24,3 +24,22 @@ Rule: notes in our own words; every paper read start to end.
   selection uses only the RANKING of each population. On a noisy Bernoulli objective each "evaluation" must
   be a match long enough to rank candidates, which is where the cost explodes.
 
+## 1. Snoek, Larochelle & Adams 2012, "Practical Bayesian Optimization of Machine Learning Algorithms" (NeurIPS)
+Read in full (9 pp., cs.princeton.edu/~rpa/pubs/snoek2012practical.pdf).
+- Setup: GP prior over f, observations = f(x) + Gaussian noise of variance nu (nu is a GP hyperparameter);
+  next point = argmax of an acquisition function. PI, EI and GP-UCB compared; they use EI (no tuning
+  constant, better behaved than PI).
+- Three practical contributions: (a) ARD Matern 5/2 kernel instead of squared exponential (SE samples are
+  unrealistically smooth; kernel choice and length-scale estimation changed results markedly); (b) integrate
+  the D+3 GP hyperparameters out by slice sampling ("integrated EI", GP EI MCMC) instead of a point estimate -
+  better in every experiment; (c) EI per second (a second GP on log duration) and parallel proposals by
+  Monte Carlo over "fantasised" outcomes of pending evaluations.
+- Experiments: Branin-Hoo (2-D), logistic regression (4 params), online LDA (3 params, 5-10 h per
+  evaluation), structured SVM (3 params), CIFAR-10 convnet (9 params, beat the expert's 18% with 14.98%).
+  Budgets are tens of evaluations, each hours long and nearly noise-free (validation error).
+- For us: BO assumes Gaussian noise on each observation, so game results must be batched. One point needs
+  ~400 games to get to +/-17 Elo (1 sigma) - about 10 points/hour at 4.2k games/h, i.e. a 50-point BO run
+  costs ~5 h, while our effects are 1-30 Elo. CLOP fits every game outcome directly (logistic, no batching
+  trade-off). Transferable: Matern 5/2 + integrated hyperparameters if we ever run BO; fantasy batching is
+  how a GP-BO would use 16-32 parallel runners. Decision unchanged.
+
