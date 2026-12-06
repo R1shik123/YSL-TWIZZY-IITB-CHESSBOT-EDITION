@@ -224,8 +224,11 @@ class Night:
                 self.clock.sleep(30)
             return 0, False
         with open(logf, "a") as out:
+            # SIGINT back to default in the child: started from nohup/a background shell it is inherited as
+            # ignored, and then the deadline's SIGINT would never reach farm.py (state saved, wave cancelled)
             proc = subprocess.Popen(cmd, shell=shell, cwd=KIT, stdout=out, stderr=subprocess.STDOUT,
-                                    start_new_session=True)
+                                    start_new_session=True,
+                                    preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
         self.procs[lane] = proc
         interrupted, sent = False, 0.0
         while proc.poll() is None:
