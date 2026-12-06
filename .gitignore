@@ -18,3 +18,4 @@ data/
 
 # test farm: the real workers list (codespace names, hosts)
 tools/farm/workers.json
+dist/

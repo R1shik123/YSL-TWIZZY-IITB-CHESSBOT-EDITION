@@ -1,0 +1,88 @@
+ Chessbot League 2026
+ The 2026 Machine Chess Championship · Quant Club, IIT Bombay
+ The board is set. The clock is ticking. No human may touch the pieces.
+Championship season is here, and this time every player is a program. Build a Python bot
+that plays chess entirely on its own: fight past the Quant Club house bots, out-think every other team’s
+bot, then survive a surprise rule change in the final. Online, teams of 2, a 7-day build.
+All games are Chess960 (Fischer Random): the back-rank pieces are shuffled before every game, so
+memorised openings are useless and your bot must genuinely think.
+1 Your Move
+Your submission is one file, bot.py, that defines this function:
+import chess
+def get_move(board: chess.Board, time_limit: float) -> chess.Move:
+ # board: the current position (your turn), as a python-chess Board
+ # time_limit: seconds you have for THIS move
+ return best_move # must be one of board.legal_moves
+• board is a python-chess chess.Board (not a FEN string) in Chess960 mode, with the full move
+ history. It is rebuilt for every move, so push() and pop() on it are safe.
+• Return a chess.Move from board.legal_moves. Anything else (a string, None, an illegal move) loses
+ the game.
+• Your bot is loaded once per game and stays loaded between moves, so global variables (e.g. a
+ transposition table) persist for the whole game. Each new game starts a fresh process. print() output
+ is fine for debugging.
+• Use python-chess for the rules: legal_moves, push(), pop(), is_game_over(). Never hard-code
+ chess rules: the finals change them.
+2 Rules of the Board
+Language Python 3.11
+Libraries The standard library, python-chess 1.11.2 and numpy 2.4. Nothing else is installed
+ (no numba, Cython, torch, . . . ).
+Hardware 1 CPU core, 256 MB RAM, no GPU, no network.
+Time Per move (no game clock, no increment): Round 1: 0.25 s Round 2: 0.5 s
+ Round 3: 1 s, plus 50 ms tolerance for overhead.
+Startup Importing bot.py (including building any tables) may take up to 5 s. This does
+ not count against your moves.
+Submission One file, bot.py, at most 100 KB, zipped with a short README.md on your
+ approach. Only bot.py runs: no helper modules or data files.
+Instant loss: an illegal move or a non-Move answer, going over the time limit, a crash, failing to load, or
+exceeding memory.
+Draws: stalemate, threefold repetition, the 50-move rule, insufficient material, or 200 plies (half-moves).
+3 Fair Play
+• Banned: existing chess engines (Stockfish, Sunfish, . . . , including python-chess’s chess.engine),
+ opening books, endgame tablebases, pretrained networks or any external files, threads and extra
+ 1
+ processes, network access, exec/eval/compile, and loading packed code or data (pickle, base64,
+ zlib, marshal, . . . ).
+• Your own numeric tables written into the code (e.g. piece-square tables) are fine. Very long embedded
+ data is reviewed by the organisers.
+• Every submission goes through an automatic code check and a code-similarity check (Dolos) against
+ all other teams and public chess engines. Violations mean disqualification. Discussing ideas is fine;
+ sharing code is not.
+• AI tools are allowed, but both members must understand the bot. Winning teams take a short
+ viva on their bot’s algorithm before results are final; a team that cannot explain it may be disqualified.
+4 The Road to the Title
+Round 1: the Opening (Qualifier). Each bot plays 24 games: 4 against each of house bot levels 2
+to 7 (2 positions, both colours), rising in strength. A win is worth 1 to 6 points by level, a draw half
+(maximum 84). Ties are broken by points against the strongest levels first. The top 16 advance.
+Round 2: the Middlegame (League). A full round robin among the 16: every pair plays 4 games (2
+positions, both colours). Win = 1, draw = ½. Ties are broken by Sonneborn-Berger, then head-to-head.
+The top 8 advance.
+Round 3: the Endgame (Finals). The top 8 are told a surprise rule change and get 24 hours to
+adapt their bots and resubmit. A full round robin under the new rules: every pair plays 8 games (4
+positions, both colours).
+All rounds are played by the organisers; every team plays the same Chess960 positions. Standings and
+every game (PGN) are published after each round.
+5 Touch-Move Rule
+• Run python make_submission.py from the starter kit. It zips bot.py and your README.md and checks
+ them exactly as the arena will. Rename the zip to your team name, e.g. QueenQuants.zip.
+• Upload the zip on the Google Form (https://forms.gle/dnDAx7e1S3yJsFrh9), with your team
+ name and both members’ names and roll numbers.
+• Touch-move: one submission per team. It cannot be edited or replaced. Only one member
+ submits; if a team submits twice, the first one counts. (Finalists resubmit their adapted bot once, on
+ a separate finals form.)
+• Deadline: 11 December 2026, 23:59 IST. Late submissions are not accepted.
+6 Your Sparring Partners
+There is no test server; everything runs on your own laptop. The starter kit has a template bot, example
+bots, house bot levels 1 and 2 to play against, play_local.py (also lets you play your bot yourself,
+or practise against Stockfish if you install it) and validate.py, which uses the same referee as the
+arena: if your zip passes it, it runs in the arena. The stronger house levels are secret. Questions go to
+the WhatsApp community; good references are the python-chess docs and the Chess Programming Wiki.
+Starter kit: github.com/amritas191106/chessbot-league-starter-kit
+New to chess programming? Start with our Learning Resources page (beginner guides and videos).
+7 The Clock is Ticking
+4 Dec Problem statement and starter kit released
+4 to 11 Dec Build, test locally, run validate.py
+11 Dec Submission deadline, 23:59 IST
+12 and 13 Dec Rounds 1 and 2; results and all games published
+13 Dec Rule change revealed to the finalists
+14 Dec Finals; winners announced
+ 2
