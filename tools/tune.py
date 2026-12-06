@@ -181,6 +181,9 @@ def optimize(matrix, results, labels, train, holdout, initial, mapping, k, args,
     cols = mapping[matrix.cols]
     weights = initial.copy()
     frozen = [INDEX[name] for name in MATERIAL_NAMES] if args.freeze == "mat" else []
+    # --freeze-prefix: these terms stay in the model at their starting values (leaving a section out of
+    # --sections instead drops its terms from the fitted evaluation, which biases every other weight)
+    frozen += [INDEX[name] for name in NAMES if any(name.startswith(p) for p in getattr(args, "freeze_prefix", []))]
     first, second = np.zeros_like(weights), np.zeros_like(weights)
     residual = np.zeros(len(labels))
     scale = 2 * k / np.count_nonzero(train)
@@ -344,6 +347,8 @@ def main():
                         help='enabled terms, e.g. A4,A5 (default: all); "" for A1-A3 only')
     parser.add_argument("--lam", type=float, default=0.5, help="game-result proportion (0-1)")
     parser.add_argument("--freeze", nargs="?", const="mat", choices=("mat", "none"), default="mat")
+    parser.add_argument("--freeze-prefix", action="append", default=[], metavar="PREFIX",
+                        help="also keep every weight whose name starts with PREFIX fixed (repeatable), e.g. PASSED_")
     parser.add_argument("--drop-hanging", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--pst-sym", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--epochs", "--steps", type=int, default=3000)
