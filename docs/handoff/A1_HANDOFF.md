@@ -147,8 +147,8 @@ KnightCap; Thrun NeuroChess); data usage 10/10 (CPW Texel's Tuning Method; Zuric
 Grant 2020 Ethereal tuning; nnue-pytorch Training datasets; Gomboc, Buro & Marsland 2005; Buro 1995;
 Kaufman 1999; Regan & Haworth 2011; Tesauro 1995; David et al. 2016 DeepChess); BO 1/5 (Chen et al.
 2018, BO in AlphaGo); CMA-ES 1/5 (Hansen & Ostermeier 2001); other 1/5 (Coulom 2011 CLOP).
-**Update 6 Dec morning: 11 of the 12 read in full, notes and verdict in docs/research/TUNER_METHODS.md
-(decision unchanged); Chaslot et al. 2008 paywalled, file requested from the user. Original list (12):** BO - Snoek et al. 2012; Srinivas et al. 2010 (GP-UCB); Frazier 2018 tutorial;
+**Update 6 Dec morning: all 12 read in full (Chaslot 2008 from Winands' author copy), notes and verdict in
+docs/research/TUNER_METHODS.md (decision unchanged, D1-075). Original list (12):** BO - Snoek et al. 2012; Srinivas et al. 2010 (GP-UCB); Frazier 2018 tutorial;
 Shahriari et al. 2016. CMA-ES - Hansen 2016 tutorial; Hansen et al. 2009 (UH-CMA-ES); Auger & Hansen
 2005 (IPOP); Loshchilov & Hutter 2016. Other - Spall 2000 (2SPSA); Hutter et al. 2011 (SMAC); Li et al.
 2018 (Hyperband); Chaslot et al. 2008 (cross-entropy). Notes go to docs/research/TUNER_METHODS.md.

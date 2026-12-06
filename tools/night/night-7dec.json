@@ -1,0 +1,362 @@
+{
+ "_doc": "Overnight plan config for tools/night.py (docs/NIGHT_PLAN_7DEC.md). B1 fills every FILL, then dry-run, smoke test, launch.",
+ "until": "FILL: launch time + 10 h, e.g. 2026-12-06T16:30:00+05:30",
+ "ref": "FILL: git rev-parse HEAD after git pull (main, pushed)",
+ "nps_ref": null,
+ "hours": 10,
+ "stop_launch_min": 10,
+ "st": 0.25,
+ "python": "python3",
+ "accepted": {},
+ "adopt": [
+  {
+   "lane": "T",
+   "id": "spsa1-confirm",
+   "kind": "sprt",
+   "name": "FILL: farm name of the running SPSA #1 confirmation",
+   "a_opts": {
+    "FUT_MARGIN": 105,
+    "DELTA_MARGIN": 174,
+    "CONTEMPT": 8,
+    "LMR_BASE": 0.739,
+    "LMR_DIV": 2.304
+   },
+   "elo0": 0,
+   "elo1": 10,
+   "starts": "holdout",
+   "accept": "A"
+  },
+  {
+   "lane": "T",
+   "id": "clop-qs",
+   "kind": "clop",
+   "params": "FILL: CLOP params file, e.g. tools/clop_qs.json",
+   "state": "FILL: runs/clop-<params stem>.json",
+   "on_done": {
+    "lane": "T",
+    "step": {
+     "id": "qs-sprt",
+     "kind": "sprt",
+     "name": "night-qs-checks",
+     "a_opts_from_clop": "FILL: same runs/clop-<params stem>.json",
+     "with_accepted": true,
+     "elo0": 0,
+     "elo1": 10,
+     "starts": "holdout",
+     "accept": "A"
+    }
+   }
+  }
+ ],
+ "lanes": {
+  "T": {
+   "shards": 14,
+   "steps": [],
+   "evergreen": [
+    {
+     "id": "tc05",
+     "kind": "sprt",
+     "name": "night-tc05",
+     "st": 0.5,
+     "a_opts": "ACCEPTED",
+     "b": "my_bot",
+     "elo0": -10,
+     "elo1": 0,
+     "starts": "holdout",
+     "pairs": 20,
+     "preemptible": true,
+     "needs_accepted": true
+    },
+    {
+     "id": "tc10",
+     "kind": "sprt",
+     "name": "night-tc10",
+     "st": 1.0,
+     "a_opts": "ACCEPTED",
+     "b": "my_bot",
+     "elo0": -10,
+     "elo1": 0,
+     "starts": "holdout",
+     "pairs": 10,
+     "preemptible": true,
+     "needs_accepted": true
+    },
+    {
+     "id": "data-sf16",
+     "kind": "games",
+     "name": "night-data-sf16",
+     "a_opts": "ACCEPTED",
+     "b": "stockfish1600",
+     "max_games": 800,
+     "starts": "tune",
+     "pairs": 40,
+     "preemptible": true,
+     "repeat": true
+    },
+    {
+     "id": "data-sf18",
+     "kind": "games",
+     "name": "night-data-sf18",
+     "a_opts": "ACCEPTED",
+     "b": "stockfish1800",
+     "max_games": 800,
+     "starts": "tune",
+     "pairs": 40,
+     "preemptible": true,
+     "repeat": true
+    },
+    {
+     "id": "data-v4",
+     "kind": "games",
+     "name": "night-data-v4",
+     "a_opts": "ACCEPTED",
+     "b": "versions/v4.py",
+     "max_games": 800,
+     "starts": "tune",
+     "pairs": 40,
+     "preemptible": true,
+     "repeat": true
+    }
+   ]
+  },
+  "S": {
+   "steps": [
+    {
+     "id": "spsa2",
+     "kind": "spsa",
+     "params": "tools/spsa_params_spsa2.json",
+     "iterations": 6000,
+     "groups": 8,
+     "shards_per_group": 2,
+     "pairs": 16,
+     "pool": "stockfish1600,stockfish1800,versions/v4.py",
+     "pool_share": 0.5,
+     "on_done": {
+      "lane": "T",
+      "step": {
+       "id": "spsa2-confirm",
+       "kind": "sprt",
+       "name": "night-spsa2-confirm",
+       "a_opts_from_spsa": "tools/spsa_params_spsa2.json",
+       "with_accepted": true,
+       "elo0": 0,
+       "elo1": 10,
+       "starts": "holdout",
+       "accept": "A"
+      }
+     }
+    }
+   ],
+   "evergreen": [
+    {
+     "id": "joint-params",
+     "kind": "internal",
+     "fn": "joint_params",
+     "files": [
+      "tools/spsa_params_p1-14.json",
+      "tools/spsa_params_spsa2.json"
+     ],
+     "use_theta": [
+      "tools/spsa_params_spsa2.json"
+     ],
+     "out": "runs/night/spsa_params_joint.json"
+    },
+    {
+     "id": "spsa3",
+     "kind": "spsa",
+     "params": "runs/night/spsa_params_joint.json",
+     "iterations": 60000,
+     "groups": 8,
+     "shards_per_group": 2,
+     "pairs": 16,
+     "pool": "stockfish1600,stockfish1800,versions/v4.py",
+     "pool_share": 0.5
+    }
+   ]
+  },
+  "V": {
+   "shards": 6,
+   "steps": [
+    {
+     "id": "ladder-base",
+     "kind": "cmd",
+     "after_h": 6.5,
+     "est_min": 75,
+     "cmd": "FILL (optional): your exact 238798a ladder command, 4 levels x 304 games, holdout starts, --ref 238798a"
+    },
+    {
+     "id": "ladder-final",
+     "kind": "cmd",
+     "after_h": 6.5,
+     "est_min": 75,
+     "cmd": "FILL (optional): same ladder command with --ref {ref} and {accepted} as engine options"
+    }
+   ],
+   "evergreen": [
+    {
+     "id": "dock-r1-m76",
+     "kind": "games",
+     "name": "night-dock-r1-m76",
+     "docker": true,
+     "ts": null,
+     "st": 0.25,
+     "with_accepted": true,
+     "max_games": 800,
+     "starts": "tune",
+     "pairs": 30,
+     "conc": 2,
+     "preemptible": true,
+     "repeat": true
+    },
+    {
+     "id": "dock-r1-m60",
+     "kind": "games",
+     "name": "night-dock-r1-m60",
+     "docker": true,
+     "ts": null,
+     "st": 0.25,
+     "with_accepted": true,
+     "max_games": 800,
+     "starts": "tune",
+     "pairs": 30,
+     "conc": 2,
+     "preemptible": true,
+     "repeat": true,
+     "a_opts": {
+      "HARD_MARGIN": 0.06
+     },
+     "b_opts": {
+      "HARD_MARGIN": 0.06
+     }
+    },
+    {
+     "id": "dock-r1x4-m60",
+     "kind": "games",
+     "name": "night-dock-r1x4-m60",
+     "docker": true,
+     "ts": null,
+     "st": 0.25,
+     "with_accepted": true,
+     "max_games": 600,
+     "starts": "tune",
+     "pairs": 20,
+     "conc": 4,
+     "preemptible": true,
+     "repeat": true,
+     "a_opts": {
+      "HARD_MARGIN": 0.06
+     },
+     "b_opts": {
+      "HARD_MARGIN": 0.06
+     }
+    },
+    {
+     "id": "dock-r2-m60",
+     "kind": "games",
+     "name": "night-dock-r2-m60",
+     "docker": true,
+     "ts": null,
+     "st": 0.5,
+     "with_accepted": true,
+     "max_games": 400,
+     "starts": "tune",
+     "pairs": 15,
+     "conc": 2,
+     "preemptible": true,
+     "repeat": true,
+     "a_opts": {
+      "HARD_MARGIN": 0.06
+     },
+     "b_opts": {
+      "HARD_MARGIN": 0.06
+     }
+    },
+    {
+     "id": "dock-r3-m60",
+     "kind": "games",
+     "name": "night-dock-r3-m60",
+     "docker": true,
+     "ts": null,
+     "st": 1.0,
+     "with_accepted": true,
+     "max_games": 200,
+     "starts": "tune",
+     "pairs": 8,
+     "conc": 2,
+     "preemptible": true,
+     "repeat": true,
+     "a_opts": {
+      "HARD_MARGIN": 0.06
+     },
+     "b_opts": {
+      "HARD_MARGIN": 0.06
+     }
+    }
+   ]
+  },
+  "D": {
+   "steps": [
+    {
+     "id": "data-loop",
+     "kind": "internal",
+     "fn": "data_loop"
+    }
+   ],
+   "evergreen": [
+    {
+     "id": "data-loop-again",
+     "kind": "internal",
+     "fn": "data_loop",
+     "repeat": true
+    }
+   ]
+  }
+ },
+ "fallback": {
+  "id": "fallback",
+  "kind": "games",
+  "name": "night-fallback",
+  "a_opts": "ACCEPTED",
+  "b": "versions/v4.py",
+  "max_games": 600,
+  "starts": "tune",
+  "pairs": 30,
+  "preemptible": true,
+  "repeat": true
+ },
+ "data": {
+  "pgn_globs": [
+   "runs/**/*.pgn",
+   "runs/**/*.pgn.gz"
+  ],
+  "archive_globs": [],
+  "depth": 12,
+  "workers": 6,
+  "per_game": 8,
+  "sweep_min": 45,
+  "stockfish": "FILL: output of `which stockfish` on the Mac",
+  "texel_after_h": 5.0,
+  "texel_min_rows": 200000,
+  "texel_min_left_h": 3.0
+ },
+ "texel": {
+  "candidate": "versions/night_texel_r2b.py",
+  "lam": 0.3,
+  "epochs": 3000,
+  "extra_csv": [],
+  "extra_args": [],
+  "gates": [
+   "python3 tools/epd_test.py --bot {cand} --nodes 10000 --workers 4"
+  ],
+  "sprt": {
+   "id": "texel-sprt",
+   "kind": "sprt",
+   "name": "night-texel-r2b",
+   "b": "my_bot",
+   "with_accepted": true,
+   "elo0": 0,
+   "elo1": 10,
+   "starts": "holdout"
+  }
+ }
+}

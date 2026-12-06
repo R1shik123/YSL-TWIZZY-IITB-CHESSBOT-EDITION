@@ -248,12 +248,34 @@ proof, proofs of Theorems 7-8) and the reference list; nothing in them bears on 
   first round (~1,000 games each vs main), halving, then one SPRT for the winner. Decision unchanged.
 
 ## 12. Chaslot, Winands, Szita & van den Herik 2008, "Cross-Entropy for Monte-Carlo Tree Search" (ICGA J. 31(3))
-NOT READ - paywalled (IOS Press, doi 10.3233/ICG-2008-31303; no author copy on Maastricht CRIS). Asked the
-user for the file. Open fallback with the same study: Chaslot's 2010 PhD thesis, chapter 6 ("Optimizing
-Search Parameters using the Cross-Entropy Method"). Known only second-hand until read: Coulom 2011 tested
-this CEM (population 100, elite 10, batch 10 growing x1.15, smoothing 0.9) and CLOP beat it on smooth problems.
+Read in full (pp. 145-156) from the author copy on Winands' page (dke.maastrichtuniversity.nl/m.winands/
+documents/crossmc.pdf); the IOS Press version is paywalled.
+- Task: 11 parameters of the Go program MANGO (UCT exploration, expansion threshold, four play-out constants,
+  two progressive-bias and three progressive-widening constants), mostly with ranges spanning 10-200x,
+  scored by win rate against GNU Go level 0 on 9x9 with 3,000 play-outs a move.
+- Method: one independent Gaussian per parameter. Each generation draws 100 settings, scores each on a batch
+  of games, keeps the best 10, and moves the means and variances toward the elite's (smoothed by a step
+  size). Parameters live on a log scale (so 0.1-3 gets as many draws as 3-100), integers are rounded inside
+  the fitness, out-of-range draws count as very bad. Start: mid-range mean, half-range spread (log scale).
+- Batch size is the whole story. 10 games per setting rose fastest (30% -> 50% in 10k games) but stopped
+  improving after ~20k games because of noise; 50 games was three times slower to 50% but reached ~60%;
+  500 games was slowest and steadiest, reaching 63.9% (average of the generation-20 population). A batch
+  growing 1.15x per generation was slightly worse than fixed 50 or 500. The 500-game run is 100 x 500 x 20 =
+  one million games: 10 quad-core machines for 3 days.
+- Result: the elite-mean setting scored 65.0% vs 61.8% for the hand-tuned default against GNU Go (10,000 games
+  each, sd 0.5%), about +23 Elo against that opponent. In self-play it beat the default 55.4% (9x9, 3k
+  play-outs, 10k games), 57.4% at 200k play-outs (1k games), 61.3% on 13x13 and 66.3% on 19x19: the gain held
+  at the longer time control and grew on other boards. Defaults had been tuned one parameter at a time; the
+  landscape was flat near the optimum (capture value 5,000 vs 7,509 made almost no difference).
+- Their own next step: stop scoring a setting as soon as it cannot make the elite (bandit-style), since 90%
+  of the settings never do.
+- For us: CEM's noise answer is "500 games per candidate", i.e. ~1M games for 11 parameters (~120 hours of our
+  farm at 8.4k games/hour; SPSA #1 used ~16k games for 11). Coulom 2011 also found CLOP better than this CEM on
+  smooth problems. CEM is out. Two lessons we take: (1) a parameter whose range spans more than ~4x should be
+  tuned on a log scale; (2) tune at the short time control, then check the tuned set at the longer ones
+  (tonight's lane T runs the accepted set at 0.5 s and 1.0 s, docs/NIGHT_PLAN_7DEC.md).
 
-## Verdict (11 of 12 read): the decision stands
+## Verdict (12 of 12 read): the decision stands
 "SPSA for joint runs, CLOP for 1-5 new-feature parameters, no CMA-ES" is unchanged for noisy win/loss tuning
 at ~4.2k games/hour. Why, in one place:
 - BO (Snoek, Srinivas, Frazier, Shahriari) is built for tens to a few hundred expensive, nearly noise-free
@@ -272,6 +294,7 @@ at ~4.2k games/hour. Why, in one place:
   (already used); aggressive early elimination discards good settings on noise when effects are 1-30 Elo.
   Allowed use: screening 4-8 DISCRETE variants of a feature with ~1,000 games each in the first round,
   halving, then one SPRT for the winner. The SPRT stays the only keep/drop judge.
+- CEM (Chaslot 2008): needs ~500 games per candidate to beat the noise, ~1M games for 11 parameters. No CEM.
 - Housekeeping found on the way: tools/clop.py deviates from Coulom's algorithm in two details (sigma is the
   per-point sd of q(x), not the posterior sd of the mean; weights not kept non-increasing). Synthetic check
   passed; leave it until after submission.

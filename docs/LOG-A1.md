@@ -353,3 +353,24 @@ B1's report, decisions:
   last proof pages cut by the fetch cap). Chaslot et al. 2008 (CEM for MCTS) is paywalled: file requested.
   None changes D1-070. Refinements: BO only as reserve and then with KG/KGCP; SPSA stays first-order (gains
   0.602/0.101, A ~ 10%, final theta); racing/halving only as a screen for discrete variants, SPRT judges.
+
+### 6 Dec (morning): research closed, overnight run designed and handed over
+- D1-075 Paper 12 read in full: Chaslot et al. 2008 (author copy, dke.maastrichtuniversity.nl/m.winands/
+  documents/crossmc.pdf). CEM beat hand-tuned MANGO by ~+23 Elo vs GNU Go, but its noise answer is 500 games per
+  candidate (~1M games for 11 parameters, ~120 h of our farm). 12 of 12 read; D1-070 final: SPSA + CLOP, no
+  BO/CMA-ES/CEM in production. Taken from it: log scale for parameters spanning > ~4x; check short-TC tuning at
+  the longer time controls.
+- D1-076 Overnight run = tools/night.py + tools/night.sh + tools/night/night-7dec.json (docs/NIGHT_PLAN_7DEC.md).
+  User problem: runs ended hours before planned. Fix: a standalone driver (not the agent), lanes that cycle
+  evergreen work until a wall-clock deadline, retries from state files, caffeinate, restart-and-resume, report
+  pushed at the end. Lanes: T decisions 14 runners, S SPSA 16, V Docker timing 6, D data on the Mac. H1 results
+  become option overrides that later tests run on top of; nothing is auto-merged into main. Dry run (10 h
+  simulated): every lane busy, max idle gap 1 minute.
+- D1-077 Turn time: bot.py already searches to the hard deadline, keeps partial-iteration moves, and has GC off.
+  The remaining lever is the margin. Tonight ~1M Docker moves at M = 60 ms (incl. 4 games per 4-vCPU runner).
+  Adopt 60 ms only with 0 time losses and max(move time - T) <= 25 ms in every lane; else keep 76 ms.
+- D1-078 Texel data recipe (tools/sf_label.py, A2 owns the refit): our own real-TC games, 8 positions per game
+  stratified 3/3/2 by ply (opening oversampled), deduped; tactical positions resolved along Stockfish's PV
+  instead of dropped; Stockfish depth-12 labels blended with results at lam 0.3; mates, |cp| > 2000 and
+  unresolved checks dropped; split by game. Tested here: 608 games -> 4,455 positions; 200 labelled in 8 s on
+  2 workers, 28% resolved along the PV, 0 left in check; tune.py reads the CSV; tune.py --check gate works.
