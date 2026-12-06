@@ -97,10 +97,14 @@ class Night:
         return st
 
     def save(self):
-        with LOCK:
+        try:
+            with LOCK:
+                text = json.dumps(self.state, indent=1, default=str)
             tmp = self.state_path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.state, indent=1, default=str))
+            tmp.write_text(text)
             os.replace(tmp, self.state_path)
+        except Exception as exc:                            # a failed save must never stop the night
+            print(f"state save failed: {exc!r}", file=sys.stderr, flush=True)
 
     def log(self, msg, lane="-"):
         line = f"{self.clock.now().astimezone().strftime('%a %H:%M:%S')} [{lane}] {msg}"
@@ -496,7 +500,8 @@ class Night:
     def texel(self, lane, dcfg):
         py, tcfg = self.cfg.get("python", "python3"), self.cfg["texel"]
         cand = tcfg["candidate"]
-        self.state["data"]["texel"] = "fitting"
+        with LOCK:
+            self.state["data"]["texel"] = "fitting"
         if self.dry:
             self.clock.sleep(2400)
             sha = "dry-sha"
