@@ -128,9 +128,9 @@ USE_RAZOR = False         # p1-11: razoring at depth 1-2
 USE_THREAT_ORDER = False  # p1-11: quiet moves onto squares a cheaper enemy piece attacks go last
 USE_CONT_HIST = False     # p1-11: 1-ply continuation history in quiet ordering
 DEBUG_TT_EVAL = False     # tools only (D1-057): check every static eval reused from the TT against evaluate()
-USE_QS_CHECKS = False     # p1-14: quiet checking moves in the first ply of quiescence (standard chess only)
+USE_QS_CHECKS = True      # p1-14: quiet checking moves in the first ply of quiescence (standard chess only)
 QS_CHECK_SEE = True       # ... skipping checks whose piece is simply lost (SEE < 0)
-QS_CHECK_MARGIN = 10000   # ... and only when stand-pat + this margin reaches alpha (10000 = always)
+QS_CHECK_MARGIN = 453     # ... and only when stand-pat + this margin reaches alpha (10000 = always)
 
 # Root draw guard (BUILD_SPEC 4a): when winning by at least GUARD_SCORE, don't play a move that
 # draws at once if another root move scored within GUARD_LOSS of the best.
