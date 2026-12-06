@@ -4,6 +4,25 @@ Newest entry first. Decisions are numbered D3-nnn and stay valid until a later e
 A3 has no builder: hands-on work happens in A3's sandbox; only tested tools and docs are pushed.
 A3 never edits my_bot/bot.py (search and eval changes go to A1/A2 as specs or numbers).
 
+## 6 Dec 2026 (Sun), evening: cost of the generic rules mode, gates per rule kind, Codex A/B
+
+- lab-plain rehearsal on main afa8f8b: a copy with `STANDARD = False` (verified identical to main on a
+  lab-plain board) vs main, 0.25 s, 51 games: +10 =6 -35, 25.5%, Elo -186 (95%: -308 .. -96),
+  0 failures. Same depth-5 search: 3.2-4.1x the nodes in middlegames. Gate table per kind of rule
+  (ENDINGS / MOVES / STATE), a classification checklist and the capability-flag proposal are in
+  docs/FINALS_PLAYBOOK.md. lab-plain added to tools/lab_variants.py (selftest PASS).
+- Codex A/B (night 2, H0 -29.2 +/- 17.1): the quiescence table key is correct (it includes
+  `USE_QS_CHECKS and qply == 0`, search ply, both clocks and game ply), so A1's guess is ruled out.
+  The test itself was confounded: night-2's config ran versions/codex_1206.py with its own switches
+  (USE_SEE, USE_ASP, USE_QS_CHECKS all False) against main b2f08f2 with all three on (night 1: +123.3,
+  +16.1, +10.2). Secondary: the table stores fail-soft UPPER bounds after window-dependent pruning
+  (delta pruning, the QS-check margin), which are too tight when reused at a lower alpha.
+- D3-005 An A/B against an outside bot sets every shared switch to main's values (options), or ports
+  the outside ideas onto main as flags. Otherwise it measures the switches, not the ideas.
+- LMP with checks exempt (A3's Bingoat-derived item 1): H0 -49.6 +/- 24.3 at 620 games, despite WAC
+  227 vs 208. WAC stays a screen, never a judge (A1).
+- RC1 step 1 now also requires main + FastBoard <= 97,000 bytes after trimming.
+
 ## 6 Dec 2026 (Sun), afternoon: FastBoard review, RC1 checklist, finals drill
 
 - A1 applied A3's patch as 8520bbf. p3-01 now carries A1's Amendment 1 (PAWN_HASH key, no update on

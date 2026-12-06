@@ -11,6 +11,7 @@ Board subclass can change the game:
                      (generate_legal_moves / is_legal), check and mate as usual
   lab-5check         a python-chess VARIANT re-parameterised: three-check with five checks
                      (state carried in the board: remaining_checks, FEN counters, copy())
+  lab-plain          NO CHANGE: standard rules in a subclass, to price the generic rules mode
   lab-doubleknight   a NEW MOVE SHAPE: a knight may instead make two knight jumps through an
                      empty square to an empty square; the double jump never captures and never
                      attacks (generate_pseudo_legal_moves / is_pseudo_legal / _is_safe)
@@ -154,4 +155,9 @@ class DoubleKnightBoard(chess.Board):
         return super()._is_safe(king, blockers, move)
 
 
-LAB_RULES = ("lab-stalematewin", "lab-forcedcapture", "lab-5check", "lab-doubleknight")
+@register("lab-plain")
+class PlainBoard(chess.Board):
+    """Standard rules in a subclass: the bot runs its generic rules mode (measures what that costs)."""
+
+
+LAB_RULES = ("lab-stalematewin", "lab-forcedcapture", "lab-5check", "lab-doubleknight", "lab-plain")

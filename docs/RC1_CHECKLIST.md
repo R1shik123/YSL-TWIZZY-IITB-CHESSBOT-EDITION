@@ -11,7 +11,8 @@ The submission itself is Thu 11 Dec (target 12:00 IST, hard deadline 23:59 IST, 
 - `python3 -c "d=open('my_bot/bot.py','rb').read(); print(len(d), len(d)+d.count(b'\n'))"`:
   both numbers <= 102,400 (the second is the size after a Windows CRLF checkout), and the first
   <= 100,000 to leave room for release fixes.
-- `.gitattributes` contains `my_bot/bot.py text eol=lf` (Git for Windows converts to CRLF by default;
+- If FastBoard merges: main + FastBoard <= 97,000 bytes (LF) after trimming rejected code.
+- `.gitattributes` keeps `*.py text eol=lf` (fa42b47; Git for Windows converts to CRLF by default and
   core/checks.py counts raw bytes).
 - After step 3: `unzip -l submission.zip` shows bot.py at the size above.
 

@@ -27,10 +27,46 @@ other class, even one that only changes how a game ends, runs the generic rules 
 | Draw guard, terminal scores | `board.outcome()` | on, rule-aware |
 | evaluate() | king terms guard `king() is None` | on; variant presets once p2-04 lands |
 
-Cost: generic mode drops all pruning, so the bot is weaker under ANY new rule. To be measured in the
-rehearsal: a `lab-plain` rule (a chess.Board subclass with standard rules) against standard play.
-If the loss is large, A1 decides per rule which gates may be lifted (for example, SEE and RFP for a
-rule that only changes how games end; never FastBoard, which hard-codes standard moves and endings).
+Measured cost (A3, 6 Dec, main afa8f8b): a custom rule, ANY custom rule, costs about 190 Elo today.
+- Method: `lab-plain` = a chess.Board subclass with standard rules. A copy of main with
+  `STANDARD = False` reproduces main on a lab-plain board exactly (same move, score and node count on
+  3 positions), so it was played against main on normal rules: 0.25 s, real referee, 51 games.
+- Result: +10 =6 -35, score 25.5%, Elo -186 (95%: -308 .. -96); 0 failures; slowest move 0.201 s.
+- Why: the same depth-5 search costs 4.1x and 3.2x the nodes in two middlegames (41,932 vs 10,311;
+  58,889 vs 18,640), 1.1x in a rook ending.
+
+### Which gates stay sound, per kind of rule change (A1 decides per rule on 13 Dec)
+Kinds: ENDINGS = how games end changes, moves and board state as in chess (stalemate wins, a target
+square wins, bare king loses). MOVES = which moves exist changes (filters such as no castling or
+compulsory capture; new move shapes; new capture mechanics such as atomic). STATE = the board carries
+extra state (check counters, pockets and drops).
+
+| Gate | ENDINGS | MOVES | STATE |
+|---|---|---|---|
+| FastBoard | off | off | off |
+| SEE (ordering, QS pruning) | sound unless a capture can end the game | sound for plain filters; off for compulsory capture, new capture shapes, atomic | sound for counters; off with pockets |
+| QS checks (fast gives_check) | sound | sound for plain filters; off for new move shapes | sound for counters; off with drops |
+| RFP, futility, razoring, LMP | off if a quiet move can end the game; sound if new endings follow only a check or a capture | sound for filters and new shapes; off under compulsory capture | off with drops, or when one check can end the game |
+| Null move | off when stalemate or zugzwang decides games | sound; off under compulsory capture | sound |
+| Threat ordering (off today) | sound | off | sound for counters; off with drops |
+| `_key_std` keys | sound | sound | off: `_key_any`, and the class's `_transposition_key` must include its state |
+| Draws hard-coded in the search (repetition, 50-move, 200-ply) | off if the class overrides those rules | sound | sound |
+| qsearch stand-pat (NOT gated today) | sound | wrong under compulsory capture | sound |
+| LMR (NOT gated today) | risky if a quiet move can end the game | sound | risky with drops |
+| Correction history, TT, killers, history, capture history, TT_KEEP, IIR, aspiration, mate-distance pruning | sound | sound | sound |
+
+How to classify the organisers' class (read it in the first half hour):
+- MOVES if it overrides generate_legal_moves, generate_pseudo_legal_moves, is_legal, is_pseudo_legal,
+  push or generate_castling_moves.
+- ENDINGS if it overrides outcome, is_variant_end / win / loss / draw, is_checkmate, is_stalemate,
+  is_insufficient_material, is_repetition or is_fifty_moves.
+- STATE if it adds attributes or FEN fields, or overrides _transposition_key, copy or _push.
+
+Proposal for A1 (before the freeze, about 0.6 KB): replace the single STANDARD flag with three
+capability flags (moves, endings, state), all True only for an exact chess.Board, plus a
+`RULE_GATES` dict filled per rule on 13 Dec. Each gate reads the flags in the table, and qsearch
+stand-pat gets the compulsory-capture gate. Then the finals adaptation is a two-line change with
+a tested code path instead of new code written under time pressure.
 
 ## Timeline (hours after T0)
 | When | Who | What |
@@ -54,5 +90,5 @@ rule that only changes how games end; never FastBoard, which hard-codes standard
    `python validate.py --round 3 --variant NAME <zip>`.
 
 ## Before 13 Dec (open items)
-fit_values.py (1c), variant runner on Actions (1d), full rehearsal with timings (1e), the `lab-plain`
-cost measurement, and the presets spec for B2 (1b).
+fit_values.py (1c), variant runner on Actions (1d), full rehearsal with timings (1e), the presets spec
+for B2 (1b), and A1's decision on the capability-flag proposal.
