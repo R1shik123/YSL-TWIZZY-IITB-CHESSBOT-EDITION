@@ -177,7 +177,7 @@ def fit_k(scores, results):
     return float(slopes[best])
 
 
-def optimize(matrix, results, labels, train, holdout, initial, mapping, k, args):
+def optimize(matrix, results, labels, train, holdout, initial, mapping, k, args, baseline=None):
     cols = mapping[matrix.cols]
     weights = initial.copy()
     frozen = [INDEX[name] for name in MATERIAL_NAMES] if args.freeze == "mat" else []
@@ -211,14 +211,21 @@ def optimize(matrix, results, labels, train, holdout, initial, mapping, k, args)
                   f"holdout {candidate_loss:.6f}, vs result {result_loss:.6f}", flush=True)
         if epoch - best_epoch >= 300:
             break
-    rounded = np.rint(best).astype(np.int64)
-    after = float(np.mean((probabilities(rounded)[holdout] - labels[holdout]) ** 2))
-    return rounded[mapping], before, after
+    if baseline is None:
+        baseline = initial
+    final = baseline + getattr(args, "step", 1.0) * (best[mapping] - baseline)
+    cap = getattr(args, "max_change", None)
+    if cap is not None:
+        final = np.clip(final, baseline - cap, baseline + cap)
+    rounded = np.rint(final).astype(np.int64)
+    before = float(np.mean((sigmoid(k * matrix.scores(baseline, matrix.cols))[holdout] - labels[holdout]) ** 2))
+    after = float(np.mean((sigmoid(k * matrix.scores(rounded, matrix.cols))[holdout] - labels[holdout]) ** 2))
+    return rounded, before, after
 
 
-def initial_weights(tie):
+def initial_weights(tie, source=W):
     mapping = np.minimum(np.arange(len(NAMES)), MIRROR) if tie else np.arange(len(NAMES))
-    weights = np.array(list(W.values()), dtype=np.float64)
+    weights = np.array([source[name] for name in NAMES], dtype=np.float64)
     if tie:
         weights = np.rint((weights + weights[MIRROR]) / 2)
     return weights, mapping
@@ -229,12 +236,18 @@ def tune(paths, args):
     if legacy:
         print("Warning: legacy CSV rows without game IDs use a position-level split.", file=sys.stderr)
     train, holdout = split(groups, args.seed)
-    initial, mapping = initial_weights(args.pst_sym)
-    k = fit_k(matrix.scores(initial, mapping[matrix.cols])[train], results[train])
+    source = bot_weights(args.init) if args.init else W
+    baseline, _ = initial_weights(False, source)
+    initial, mapping = initial_weights(args.pst_sym, source)
+    k = fit_k(matrix.scores(baseline, matrix.cols)[train], results[train])
     labels = results.copy()
     scored = np.isfinite(scores)
     labels[scored] = args.lam * results[scored] + (1 - args.lam) * sigmoid(k * scores[scored])
-    weights, before, after = optimize(matrix, results, labels, train, holdout, initial, mapping, k, args)
+    weights, before, after = optimize(matrix, results, labels, train, holdout, initial, mapping, k, args, baseline)
+    result_before, result_after = [
+        float(np.mean((sigmoid(k * matrix.scores(vector, matrix.cols))[holdout] - results[holdout]) ** 2))
+        for vector in (baseline, weights)
+    ]
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     output = KIT / "runs" / f"tune-{stamp}.py"
     with output.open("x", encoding="ascii") as handle:
@@ -242,22 +255,32 @@ def tune(paths, args):
         for name, value in zip(NAMES, weights):
             print(f"    {name!r}: {value},", file=handle)
         print("}", file=handle)
-    changes = weights - initial
+    changes = weights - baseline
     largest = np.argsort(np.abs(changes))[-8:][::-1]
     print(f"K={k:.8g}, train={train.sum()}, holdout={holdout.sum()}, holdout MSE {before:.6f} -> {after:.6f}")
+    print(f"Holdout vs result MSE {result_before:.6f} -> {result_after:.6f}")
     print("Largest changes: " + ", ".join(f"{NAMES[i]} {changes[i]:+.0f}" for i in largest))
     print(f"Python weights: {output}")
+    return output, k, before, after, result_before, result_after
 
 
-def check(spec, requested):
-    path = resolve_bot(spec)
-    bot = load_bot(path)
+def bot_weights(spec):
+    return read_bot_weights(load_bot(resolve_bot(spec)))
+
+
+def read_bot_weights(bot):
     weights = getattr(bot, "W", {})
     if not isinstance(weights, Mapping) or any(
         name not in INDEX or type(value) is not int for name, value in weights.items()
     ):
         raise ValueError("bot.W must map canonical names from features.NAMES to integer weights")
-    weights = W | dict(weights)
+    return W | dict(weights)
+
+
+def check(spec, requested):
+    path = resolve_bot(spec)
+    bot = load_bot(path)
+    weights = read_bot_weights(bot)
     for section in SECTIONS:
         setattr(bot, f"USE_EVAL_{section}", section in requested)
     mismatches = 0
@@ -326,11 +349,16 @@ def main():
     parser.add_argument("--epochs", "--steps", type=int, default=3000)
     parser.add_argument("--lr", type=float, default=1.0, help="Adam learning rate in centipawns")
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--init", metavar="BOT", help="warm-start with this bot's weights")
+    parser.add_argument("--step", type=float, default=1.0, help="apply this fraction of the fitted change")
+    parser.add_argument("--max-change", type=int, help="cap each weight change in centipawns")
     args = parser.parse_args()
     if sum((bool(args.check), bool(args.csv), args.selftest)) != 1:
         parser.error("provide CSV files, --check BOT or --selftest")
     if not 0 <= args.lam <= 1 or args.epochs < 1 or not math.isfinite(args.lr) or args.lr <= 0:
         parser.error("require 0 <= --lam <= 1, --epochs >= 1 and finite --lr > 0")
+    if not math.isfinite(args.step) or not 0 <= args.step <= 1 or (args.max_change is not None and args.max_change < 0):
+        parser.error("require 0 <= --step <= 1 and --max-change >= 0")
     try:
         if args.check:
             return check(args.check, args.sections)
