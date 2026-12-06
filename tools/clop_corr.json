@@ -1,0 +1,5 @@
+{
+ "CORR_WMAX": {"min": 32, "max": 256, "int": true},
+ "CORR_LIMIT": {"min": 24, "max": 160, "int": true},
+ "CORR_PCT": {"min": 50, "max": 150, "int": true}
+}
