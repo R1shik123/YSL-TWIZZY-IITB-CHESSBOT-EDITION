@@ -124,3 +124,23 @@ Read in full (39 pp. incl. algorithm summary, implementation notes, MATLAB code,
   days for one covariance horizon. SPSA uses one game pair per step and needs no ranking. Confirms "no
   CMA-ES on game results"; CMA-ES remains fine for cheap deterministic objectives (e.g. an inner optimiser).
 
+## 6. Hansen, Niederberger, Guzzella & Koumoutsakos 2009, "A Method for Handling Uncertainty in Evolutionary
+## Optimization with an Application to Feedback Control of Combustion" (IEEE TEC 13(1)) - UH-CMA-ES
+Read in full (accepted author version, HAL inria-00276216, 20 pp. incl. the MATLAB appendix).
+- Core argument: noise hurts a ranking-based search only when it flips orderings, i.e. when the noise
+  exceeds |f(x1) - f(x2)|. Two remedies only: raise the signal (spread the population wider) or cut the
+  noise (re-sample / evaluate longer). Re-sampling usually costs 3-100x more evaluations per generation;
+  to shrink the final distance to the optimum by a factor a, samples grow like a^-2.
+- UH-CMA-ES: each generation re-evaluates a random fraction (max(0.1, 2/lambda)) of the population at a
+  slightly perturbed point, measures the rank changes against the rank changes a random function would
+  give (threshold theta = 0.2), and if the noise is too high first lengthens the evaluation (1 -> 10 s),
+  then multiplies sigma by 1 + 2/(n + 10). It prevents premature convergence; final precision is capped by
+  the longest allowed evaluation.
+- Application: 2-3 controller parameters of a gas-turbine combustor, online, a few hundred evaluations
+  of 1-10 s each, under drift (warm-up, changed air/fuel ratio).
+- For us: "evaluation time" = games per candidate, so the treatment is re-sampling with an adaptive budget;
+  raising sigma raises the signal only by testing settings that are far from the optimum (= weaker
+  engines). Our differences are 1-30 Elo against a per-game sd of ~0.45 score - every rank comparison needs
+  hundreds of games, and lambda >= 8 candidates per generation. Coulom tested UH-CMA-ES on win-rate
+  problems and it left the box / did not work. Decision unchanged: no CMA-ES, even with UH.
+
