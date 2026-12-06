@@ -18,12 +18,13 @@ on open files, development, endgame knowledge, tempo. `EVAL_SCALE_*` percent sca
 | USE_SEE | ON | +123 +/- 30 (night 1, early-stopped SPRT: true gain likely smaller) |
 | USE_QS_CHECKS, QS_CHECK_MARGIN 453 | ON | +10.2 +/- 7.8 |
 | USE_ASP, ASP_WINDOW 81 | ON | +16.1 +/- 10.6 |
-| USE_LMP (LMP_DEPTH 4, LMP_BASE 3) | off | as written it prunes quiet checks (WAC 173 vs 187); exempting checks gave 201 in a WAC screen: on our farm now |
+| USE_LMP (LMP_DEPTH 4, LMP_BASE 3) | off | checking moves now exempt (main b2f08f2; WAC 10k nodes 227/300 vs 208 without LMP): SPRT [0, 20] and a CLOP of LMP_DEPTH / LMP_BASE on our farm now |
+| USE_TT_KEEP | off | fail-low stores keep the old TT move (WAC 208 = main): SPRT [0, 10] on our farm now |
 | USE_PVS | off | rejected twice (-13.8, -56) |
-| USE_CM (countermove), USE_CONT_HIST (1-ply continuation history) | off | coded, not proven (countermove -0.9 +/- 11.1) |
+| USE_CM (countermove), USE_CONT_HIST (1-ply continuation history) | off | coded but OFF (not in the bot's play): both rejected, countermove H0 -0.9 +/- 11.1, continuation history H0 +1.7 +/- 8.7 (3968 games) |
 | EVAL_SCALE_* 98/100/101/98/96, TEMPO 8 (SPSA #2) | not applied | +6.0 +/- 5.0 at 14k games, undecided; re-test running |
 Being tested on our farm now: Codex speed-ups (eval cache, quiescence table, root ordering by effort), SPSA #2
-values, joint SPSA. Don't re-test these; work on something new.
+values, joint SPSA (#3b), LMP with checks exempt (+ CLOP), USE_TT_KEEP, contempt 0/10/25. Don't re-test these; work on something new.
 
 ## Where the time goes (cProfile of tools/bench.py, 6 Dec)
 python-chess 71% of all self time plus ~18% in C builtins it calls; our own search and eval code ~9%.
@@ -36,7 +37,7 @@ python-chess 71% of all self time plus ~18% in C builtins it calls; our own sear
 2. Pawn correction history: running average of (search score - static eval) keyed by pawn structure, added to the
    static eval used for reverse futility / futility / null-move decisions.
 3. Capture history in move ordering (with MVV-LVA and SEE).
-4. Keep the existing TT move at fail-low nodes (being tested).
+4. Keep the existing TT move at fail-low nodes (USE_TT_KEEP, being tested).
 5. Evaluation: threats and hanging pieces, king safety (attack units), outposts, Chess960 development; our opening
    phase loses the most per move.
 
