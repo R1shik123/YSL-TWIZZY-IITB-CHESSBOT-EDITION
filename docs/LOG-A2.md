@@ -2,6 +2,20 @@
 
 Newest entry first. Decisions are numbered D-nnn and stay valid until a later entry replaces them.
 
+## 6 Dec 2026 (Sun): T-b, Texel round 1, the continuous loop
+
+- T-b (A5 off vs main, ts2 st 0.25): H0, Elo -57.2 +/- 15.4, 1550 games: mobility stays (be0a705).
+- Texel round 1 (p2-03) on D1-A + D2: C1 lam 0.5 H1 +29.3 +/- 13.8 (1984 games), merged 584ae00;
+  C2 results-only H0 -5.8 (1984 games). K = 0.00533; holdout MSE 0.03607 -> 0.03507; vs result 0.1231 -> 0.1207.
+- D-025 Search-score labels beat results-only for us (C1 vs C2): the loop tries lam 0.5 and 0.25.
+- D-026 docs/prompts/B2-loop.md: B2 runs Texel rounds on its own until the freeze (Wed 10 Dec 12:00 IST):
+  fresh games from current main (Actions, datagen's 4 slots) -> two newest game sets relabelled by current main at
+  8000 nodes -> two candidates (lam 0.5 / 0.25, warm start from main's W) -> offline gate (holdout down,
+  vs-result not up, |change| <= 60) -> timed farm SPRTs vs main -> merge the better H1. Two rounds without H1
+  stop the loop. Needs new tune.py options --init / --step / --max-change (tune.py starts from features.W today).
+- Open for the user / A1: D1-080 proposes Track R (lean board) for B2 from Monday. The loop runs mostly on
+  machines, so B2 can do both; B2-loop.md puts Track R after the loop, eval_bias and p2-04 unless A1 assigns it.
+
 ## 5 Dec 2026 (Sat), 15:30 UTC: T-a H1, review of B2's burst, D2 started
 
 - T-a (A4-A8 all on vs off, timed ts1 st 0.25, Actions, [0, 20]): H1, Elo +76.9 +/- 28.3, 496 games, LLR +5.96,
