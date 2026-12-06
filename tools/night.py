@@ -402,6 +402,14 @@ class Night:
             return False
         if step.get("needs_accepted") and not self.state["accepted"]:
             return False
+        if step.get("needs_file"):                 # waits until a hand-made candidate is on origin/main
+            subprocess.run(["git", "fetch", "-q", "origin", "main"], cwd=KIT, capture_output=True)
+            if subprocess.run(["git", "cat-file", "-e", f"origin/main:{step['needs_file']}"], cwd=KIT,
+                              capture_output=True).returncode != 0:
+                return False
+            if step.get("ref") == "origin/main":   # play the commit that has the file (full SHA)
+                step["ref"] = subprocess.run(["git", "rev-parse", "origin/main"], cwd=KIT, capture_output=True,
+                                             text=True).stdout.strip()
         return True
 
     def next_step(self, lane):

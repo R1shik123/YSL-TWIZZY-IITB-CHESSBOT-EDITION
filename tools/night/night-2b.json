@@ -1,0 +1,235 @@
+{
+ "_doc": "Night 2b (6 Dec 16:00 -> 22:33 UTC, A1): night 2 reconfigured onto Monday's highest-value work. Ref = main (history switches in, off). Lanes: T 6 (SPSA #2 re-test resume; data vs SF2100/2400), U 8 (CLOP correction history 480 -> SPRT), V 4 (CLOP capture history 320 -> SPRT), F 8 (LMP CLOP resume -> SPRT), S 6 (SPSA #3b resume, pool SF1800/2100/2400), no lane D (Mac CPU for the hand Texel refit; 807k rows labelled); T also runs the refit's SPRT once versions/texel_r2c.py is on main (gates passed). FastBoard SPRT runs outside (8).",
+ "until": "2026-12-06T22:33:41+00:00",
+ "ref": "2b32b4632fdd072bd9f59de8c4f89ca12a8cc277",
+ "nps_ref": null,
+ "hours": 10,
+ "stop_launch_min": 10,
+ "st": 0.25,
+ "python": "/Users/rishik/bc/YSL-TWIZZY-IITB-CHESSBOT-EDITION/venv/bin/python",
+ "accepted": {
+  "USE_TT_KEEP": 1
+ },
+ "lanes": {
+  "T": {
+   "shards": 6,
+   "steps": [
+    {
+     "kind": "sprt",
+     "with_accepted": true,
+     "starts": "holdout",
+     "accept": "A",
+     "id": "spsa2-retest",
+     "name": "spsa2-retest",
+     "a_opts": {},
+     "elo0": 0,
+     "elo1": 10
+    },
+    {
+     "id": "texel-r2c-sprt",
+     "kind": "sprt",
+     "name": "night2b-texel-r2c",
+     "a": "versions/texel_r2c.py",
+     "b": "my_bot",
+     "with_accepted": true,
+     "elo0": 0,
+     "elo1": 10,
+     "starts": "holdout",
+     "needs_file": "versions/texel_r2c.py",
+     "ref": "origin/main"
+    }
+   ],
+   "evergreen": [
+    {
+     "id": "data-sf21",
+     "kind": "games",
+     "name": "night2-data-sf21",
+     "a_opts": "ACCEPTED",
+     "b": "stockfish2100",
+     "max_games": 800,
+     "starts": "tune",
+     "pairs": 40,
+     "preemptible": true,
+     "repeat": true
+    },
+    {
+     "id": "data-sf24",
+     "kind": "games",
+     "name": "night2-data-sf24",
+     "a_opts": "ACCEPTED",
+     "b": "stockfish2400",
+     "max_games": 800,
+     "starts": "tune",
+     "pairs": 40,
+     "preemptible": true,
+     "repeat": true
+    }
+   ]
+  },
+  "U": {
+   "shards": 8,
+   "steps": [
+    {
+     "id": "clop-corr",
+     "kind": "clop",
+     "params": "tools/clop_corr.json",
+     "state": "runs/clop-clop_corr.json",
+     "fixed": [
+      "USE_CORR=1"
+     ],
+     "samples": 480,
+     "groups": 8,
+     "shards_per_group": 1,
+     "pairs": 2,
+     "est_min": 150,
+     "on_done": {
+      "lane": "U",
+      "step": {
+       "kind": "sprt",
+       "with_accepted": true,
+       "starts": "holdout",
+       "accept": "A",
+       "id": "corr-sprt",
+       "name": "night2b-corr",
+       "a_opts_from_clop": "runs/clop-clop_corr.json",
+       "elo0": 0,
+       "elo1": 10
+      }
+     }
+    }
+   ],
+   "evergreen": []
+  },
+  "V": {
+   "shards": 4,
+   "steps": [
+    {
+     "id": "clop-ch",
+     "kind": "clop",
+     "params": "tools/clop_ch.json",
+     "state": "runs/clop-clop_ch.json",
+     "fixed": [
+      "USE_CAPT_HIST=1"
+     ],
+     "samples": 320,
+     "groups": 4,
+     "shards_per_group": 1,
+     "pairs": 2,
+     "est_min": 200,
+     "on_done": {
+      "lane": "V",
+      "step": {
+       "kind": "sprt",
+       "with_accepted": true,
+       "starts": "holdout",
+       "accept": "A",
+       "id": "ch-sprt",
+       "name": "night2b-ch",
+       "a_opts_from_clop": "runs/clop-clop_ch.json",
+       "elo0": 0,
+       "elo1": 10
+      }
+     }
+    }
+   ],
+   "evergreen": []
+  },
+  "F": {
+   "shards": 8,
+   "steps": [
+    {
+     "id": "clop-lmp",
+     "kind": "clop",
+     "params": "tools/clop_lmp.json",
+     "state": "runs/clop-clop_lmp.json",
+     "fixed": [
+      "USE_LMP=1"
+     ],
+     "samples": 320,
+     "groups": 8,
+     "shards_per_group": 1,
+     "pairs": 2,
+     "est_min": 100,
+     "on_done": {
+      "lane": "F",
+      "step": {
+       "kind": "sprt",
+       "with_accepted": true,
+       "starts": "holdout",
+       "accept": "A",
+       "id": "lmp-clop-sprt",
+       "name": "night2-lmp-clop",
+       "a_opts_from_clop": "runs/clop-clop_lmp.json",
+       "elo0": 0,
+       "elo1": 10
+      }
+     }
+    }
+   ],
+   "evergreen": []
+  },
+  "S": {
+   "steps": [
+    {
+     "id": "spsa3b",
+     "kind": "spsa",
+     "params": "runs/spsa_params_spsa3b.json",
+     "iterations": 60000,
+     "groups": 6,
+     "shards_per_group": 1,
+     "pairs": 16,
+     "pool": "stockfish1800,stockfish2100,stockfish2400",
+     "pool_share": 0.5
+    }
+   ],
+   "evergreen": []
+  }
+ },
+ "fallback": {
+  "id": "fallback",
+  "kind": "games",
+  "name": "night2b-fallback",
+  "a_opts": "ACCEPTED",
+  "b": "versions/v4.py",
+  "max_games": 600,
+  "starts": "tune",
+  "pairs": 30,
+  "preemptible": true,
+  "repeat": true
+ },
+ "data": {
+  "pgn_globs": [
+   "runs/**/*.pgn",
+   "runs/**/*.pgn.gz"
+  ],
+  "archive_globs": [],
+  "depth": 12,
+  "workers": 6,
+  "per_game": 8,
+  "sweep_min": 45,
+  "stockfish": "/Users/rishik/bc/YSL-TWIZZY-IITB-CHESSBOT-EDITION/tools/bin/stockfish",
+  "texel_after_h": 99,
+  "texel_min_rows": 200000,
+  "texel_min_left_h": 3.0
+ },
+ "texel": {
+  "candidate": "versions/night2_texel.py",
+  "lam": 0.3,
+  "epochs": 3000,
+  "extra_csv": [],
+  "extra_args": [],
+  "gates": [
+   "/Users/rishik/bc/YSL-TWIZZY-IITB-CHESSBOT-EDITION/venv/bin/python tools/epd_test.py --bot {cand} --nodes 10000 --workers 4"
+  ],
+  "sprt": {
+   "id": "texel-sprt",
+   "kind": "sprt",
+   "name": "night2-texel",
+   "b": "my_bot",
+   "with_accepted": true,
+   "elo0": 0,
+   "elo1": 10,
+   "starts": "holdout"
+  }
+ }
+}
