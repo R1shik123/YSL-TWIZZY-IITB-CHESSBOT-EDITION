@@ -1,0 +1,320 @@
+{
+ "_doc": "Night 2 (6-7 Dec, A1's plan after the night 1 merges): config for tools/night.py. Ref = main b2f08f2 (SEE, QS checks, aspiration merged; LMP check term + USE_TT_KEEP switches off). Lanes: T 10 (LMP [0,20] -> Codex A/B resume -> SPSA #2 re-test resume; data vs SF2100/2400), U 6 (USE_TT_KEEP [0,10]; data), S 12 (SPSA #3b, pool SF1800/2100/2400), F 8 (CLOP LMP -> SPRT at CLOP values; contempt 0/10/25 vs SF2100), V 4 (data vs SF2100; Round 1 ladder SF1500-2800 at 6.5 h; no Docker filler, A1 housekeeping), D Mac (labels + Texel on all data).",
+ "until": "2026-12-06T22:33:41+00:00",
+ "ref": "b2f08f254f9ee0617cb913c5db0cd437a06ff78e",
+ "nps_ref": null,
+ "hours": 10,
+ "stop_launch_min": 10,
+ "st": 0.25,
+ "python": "/Users/rishik/bc/YSL-TWIZZY-IITB-CHESSBOT-EDITION/venv/bin/python",
+ "accepted": {},
+ "lanes": {
+  "T": {
+   "shards": 10,
+   "steps": [
+    {
+     "kind": "sprt",
+     "with_accepted": true,
+     "starts": "holdout",
+     "accept": "A",
+     "id": "lmp",
+     "name": "night2-lmp",
+     "a_opts": {
+      "USE_LMP": 1
+     },
+     "elo0": 0,
+     "elo1": 20
+    },
+    {
+     "id": "codex-ab",
+     "kind": "sprt",
+     "name": "codex-1206",
+     "a": "versions/codex_1206.py",
+     "b": "my_bot",
+     "elo0": 0,
+     "elo1": 10,
+     "starts": "holdout"
+    },
+    {
+     "kind": "sprt",
+     "with_accepted": true,
+     "starts": "holdout",
+     "accept": "A",
+     "id": "spsa2-retest",
+     "name": "spsa2-retest",
+     "a_opts": {
+      "EVAL_SCALE_MOB": 98,
+      "EVAL_SCALE_KING": 100,
+      "EVAL_SCALE_PAWNS": 101,
+      "EVAL_SCALE_PASSED": 98,
+      "EVAL_SCALE_SHELTER": 96,
+      "TEMPO": 8
+     },
+     "elo0": 0,
+     "elo1": 10,
+     "extra": [
+      "--max-games",
+      "20000"
+     ]
+    }
+   ],
+   "evergreen": [
+    {
+     "id": "data-sf21",
+     "kind": "games",
+     "name": "night2-data-sf21",
+     "a_opts": "ACCEPTED",
+     "b": "stockfish2100",
+     "max_games": 800,
+     "starts": "tune",
+     "pairs": 40,
+     "preemptible": true,
+     "repeat": true
+    },
+    {
+     "id": "data-sf24",
+     "kind": "games",
+     "name": "night2-data-sf24",
+     "a_opts": "ACCEPTED",
+     "b": "stockfish2400",
+     "max_games": 800,
+     "starts": "tune",
+     "pairs": 40,
+     "preemptible": true,
+     "repeat": true
+    }
+   ]
+  },
+  "U": {
+   "shards": 6,
+   "steps": [
+    {
+     "kind": "sprt",
+     "with_accepted": true,
+     "starts": "holdout",
+     "accept": "A",
+     "id": "tt-keep",
+     "name": "night2-tt-keep",
+     "a_opts": {
+      "USE_TT_KEEP": 1
+     },
+     "elo0": 0,
+     "elo1": 10
+    }
+   ],
+   "evergreen": [
+    {
+     "id": "u-data-sf21",
+     "kind": "games",
+     "name": "night2-u-data-sf21",
+     "a_opts": "ACCEPTED",
+     "b": "stockfish2100",
+     "max_games": 800,
+     "starts": "tune",
+     "pairs": 40,
+     "preemptible": true,
+     "repeat": true
+    },
+    {
+     "id": "u-data-sf24",
+     "kind": "games",
+     "name": "night2-u-data-sf24",
+     "a_opts": "ACCEPTED",
+     "b": "stockfish2400",
+     "max_games": 800,
+     "starts": "tune",
+     "pairs": 40,
+     "preemptible": true,
+     "repeat": true
+    }
+   ]
+  },
+  "S": {
+   "steps": [
+    {
+     "id": "spsa3b",
+     "kind": "spsa",
+     "params": "runs/spsa_params_spsa3b.json",
+     "iterations": 60000,
+     "groups": 6,
+     "shards_per_group": 2,
+     "pairs": 16,
+     "pool": "stockfish1800,stockfish2100,stockfish2400",
+     "pool_share": 0.5
+    }
+   ],
+   "evergreen": []
+  },
+  "F": {
+   "shards": 8,
+   "steps": [
+    {
+     "id": "clop-lmp",
+     "kind": "clop",
+     "params": "tools/clop_lmp.json",
+     "state": "runs/clop-clop_lmp.json",
+     "fixed": [
+      "USE_LMP=1"
+     ],
+     "samples": 320,
+     "groups": 8,
+     "shards_per_group": 1,
+     "pairs": 2,
+     "est_min": 100,
+     "on_done": {
+      "lane": "F",
+      "step": {
+       "kind": "sprt",
+       "with_accepted": true,
+       "starts": "holdout",
+       "accept": "A",
+       "id": "lmp-clop-sprt",
+       "name": "night2-lmp-clop",
+       "a_opts_from_clop": "runs/clop-clop_lmp.json",
+       "elo0": 0,
+       "elo1": 10
+      }
+     }
+    }
+   ],
+   "evergreen": [
+    {
+     "id": "cont0-sf21",
+     "kind": "games",
+     "name": "night2-cont0-sf21",
+     "with_accepted": true,
+     "a_opts": {
+      "CONTEMPT": 0
+     },
+     "b": "stockfish2100",
+     "max_games": 400,
+     "starts": "tune",
+     "pairs": 25,
+     "preemptible": true,
+     "repeat": true
+    },
+    {
+     "id": "cont10-sf21",
+     "kind": "games",
+     "name": "night2-cont10-sf21",
+     "with_accepted": true,
+     "a_opts": {
+      "CONTEMPT": 10
+     },
+     "b": "stockfish2100",
+     "max_games": 400,
+     "starts": "tune",
+     "pairs": 25,
+     "preemptible": true,
+     "repeat": true
+    },
+    {
+     "id": "cont25-sf21",
+     "kind": "games",
+     "name": "night2-cont25-sf21",
+     "with_accepted": true,
+     "a_opts": {
+      "CONTEMPT": 25
+     },
+     "b": "stockfish2100",
+     "max_games": 400,
+     "starts": "tune",
+     "pairs": 25,
+     "preemptible": true,
+     "repeat": true
+    }
+   ]
+  },
+  "V": {
+   "shards": 4,
+   "steps": [
+    {
+     "id": "r1-ladder",
+     "kind": "cmd",
+     "name": "night2-r1-ladder",
+     "after_h": 6.5,
+     "est_min": 130,
+     "cmd": "for e in 1500 1800 2100 2400 2800; do f=runs/farm-{name}-$e.json; if [ -f $f ]; then {py} tools/farm/farm.py resume $f --only ''; else {py} tools/farm/farm.py run --name {name}-$e --a my_bot --b stockfish$e --st 0.25 --ts 2 --nps-ref {nps} --ref {ref} --actions --only '' --actions-shards 4 --actions-pairs 19 --no-sprt --max-games 152 --starts holdout --save-pgn {accepted}; fi || exit 1; done"
+    }
+   ],
+   "evergreen": [
+    {
+     "id": "v-data-sf21",
+     "kind": "games",
+     "name": "night2-v-data-sf21",
+     "a_opts": "ACCEPTED",
+     "b": "stockfish2100",
+     "max_games": 400,
+     "starts": "tune",
+     "pairs": 25,
+     "preemptible": true,
+     "repeat": true
+    }
+   ]
+  },
+  "D": {
+   "steps": [
+    {
+     "id": "data-loop",
+     "kind": "internal",
+     "fn": "data_loop"
+    }
+   ],
+   "evergreen": [
+    {
+     "id": "data-loop-again",
+     "kind": "internal",
+     "fn": "data_loop",
+     "repeat": true
+    }
+   ]
+  }
+ },
+ "fallback": {
+  "id": "fallback",
+  "kind": "games",
+  "name": "night2-fallback",
+  "a_opts": "ACCEPTED",
+  "b": "versions/v4.py",
+  "max_games": 600,
+  "starts": "tune",
+  "pairs": 30,
+  "preemptible": true,
+  "repeat": true
+ },
+ "data": {
+  "pgn_globs": [
+   "runs/**/*.pgn",
+   "runs/**/*.pgn.gz"
+  ],
+  "archive_globs": [],
+  "depth": 12,
+  "workers": 6,
+  "per_game": 8,
+  "sweep_min": 45,
+  "stockfish": "/Users/rishik/bc/YSL-TWIZZY-IITB-CHESSBOT-EDITION/tools/bin/stockfish",
+  "texel_after_h": 1.0,
+  "texel_min_rows": 200000,
+  "texel_min_left_h": 3.0
+ },
+ "texel": {
+  "candidate": "versions/night2_texel.py",
+  "lam": 0.3,
+  "epochs": 3000,
+  "extra_csv": [],
+  "extra_args": [],
+  "gates": [
+   "/Users/rishik/bc/YSL-TWIZZY-IITB-CHESSBOT-EDITION/venv/bin/python tools/epd_test.py --bot {cand} --nodes 10000 --workers 4"
+  ],
+  "sprt": {
+   "id": "texel-sprt",
+   "kind": "sprt",
+   "name": "night2-texel",
+   "b": "my_bot",
+   "with_accepted": true,
+   "elo0": 0,
+   "elo1": 10,
+   "starts": "holdout"
+  }
+ }
+}
