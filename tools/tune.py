@@ -357,8 +357,8 @@ def main():
         parser.error("provide CSV files, --check BOT or --selftest")
     if not 0 <= args.lam <= 1 or args.epochs < 1 or not math.isfinite(args.lr) or args.lr <= 0:
         parser.error("require 0 <= --lam <= 1, --epochs >= 1 and finite --lr > 0")
-    if not math.isfinite(args.step) or not 0 <= args.step <= 1 or (args.max_change is not None and args.max_change < 0):
-        parser.error("require 0 <= --step <= 1 and --max-change >= 0")
+    if not math.isfinite(args.step) or (args.max_change is not None and args.max_change < 0):
+        parser.error("require a finite --step and --max-change >= 0")
     try:
         if args.check:
             return check(args.check, args.sections)

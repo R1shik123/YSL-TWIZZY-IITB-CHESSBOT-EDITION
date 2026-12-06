@@ -17,7 +17,7 @@ REQUIRED_COLUMNS = {"fen", "result", "score", "game", "ply"}
 REQUIRED_BOT = ("search", "OutOfTime", "NODE_LIMIT", "MATE_BOUND", "TT", "TT_SIZE", "GEN", "KILLERS", "HISTORY")
 INF = float("inf")
 ZERO_HISTORY = (0,) * 64
-BOT = EMPTY_TT = EMPTY_CONT = None
+BOT = EMPTY_TT = EMPTY_CONT = EMPTY_CAPTURE_HISTORY = EMPTY_CORRECTION = None
 
 
 class IterationResult(dict):
@@ -34,11 +34,13 @@ class IterationResult(dict):
 
 
 def init_worker(path, nodes):
-    global BOT, EMPTY_TT, EMPTY_CONT
+    global BOT, EMPTY_TT, EMPTY_CONT, EMPTY_CAPTURE_HISTORY, EMPTY_CORRECTION
     BOT = load_bot(path)
     BOT.NODE_LIMIT = nodes
     EMPTY_TT = [None] * BOT.TT_SIZE
     EMPTY_CONT = [0] * len(BOT.CONT) if getattr(BOT, "USE_CONT_HIST", False) else None
+    EMPTY_CAPTURE_HISTORY = [0] * len(BOT.CAPT_HIST) if getattr(BOT, "USE_CAPT_HIST", False) else None
+    EMPTY_CORRECTION = [0] * len(BOT.CORR[0]) if getattr(BOT, "USE_CORR", False) else None
 
 
 def label_row(row):
@@ -57,6 +59,11 @@ def label_row(row):
             counter[:] = ZERO_HISTORY
         if EMPTY_CONT is not None:
             BOT.CONT[:] = EMPTY_CONT
+        if EMPTY_CAPTURE_HISTORY is not None:
+            BOT.CAPT_HIST[:] = EMPTY_CAPTURE_HISTORY
+        if EMPTY_CORRECTION is not None:
+            for side in BOT.CORR:
+                side[:] = EMPTY_CORRECTION
         result = IterationResult(move=moves[0])
         try:
             BOT.search(board, moves, result, INF, INF)
