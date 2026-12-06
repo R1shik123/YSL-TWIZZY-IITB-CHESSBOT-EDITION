@@ -103,6 +103,7 @@ def main():
     timelog = [] if os.environ.get("UCI_TIMELOG") else None   # sprt.py --docker: per-move times, kept in
     timelog_path = (f"{os.environ['UCI_TIMELOG']}-{os.getpid()}-{os.urandom(4).hex()}.jsonl"  # memory and
                     if timelog is not None else None)                                       # written after the game
+    ff_tag = f"{os.getpid()}-{os.urandom(4).hex()}"
 
     def flush_timelog():
         """Write the buffered per-move times. Called only between games and at exit, never inside a
@@ -111,6 +112,15 @@ def main():
             with open(timelog_path, "a") as f:
                 f.write("".join(timelog))
             timelog.clear()
+        # FastBoard probation (A1, D1-082): one line per game a FastBoard bot played, saying whether any
+        # move fell back to the reference board (bot.LAST_INFO["fast_fallback"] is sticky for the game).
+        # The farm uploads runs/docker-time-*.jsonl from every batch, Docker or not.
+        if used and getattr(bot, "USE_FASTBOARD", False):
+            path = Path(__file__).resolve().parent.parent / "runs" / f"docker-time-ff-{ff_tag}.jsonl"
+            path.parent.mkdir(exist_ok=True)
+            with open(path, "a") as f:
+                f.write(json.dumps({"name": engine_name, "fen": start_fen, "moves": len(moves),
+                                    "fast_fallback": bool(getattr(bot, "LAST_INFO", {}).get("fast_fallback"))}) + "\n")
     start_fen, moves = chess.STARTING_FEN, []
     options = {}                                   # survive the per-game reload
 

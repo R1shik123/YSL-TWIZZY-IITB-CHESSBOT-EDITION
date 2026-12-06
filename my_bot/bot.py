@@ -2574,7 +2574,23 @@ def get_move(board: chess.Board, time_limit: float) -> chess.Move:
                 return move
         except Exception:
             pass
-        return _choose_move(board.copy(), max(0.0, time_limit - (time.perf_counter() - start)))
+        # The fast answer was rejected. With at least half the time left, search again on the
+        # referee's board; otherwise play the best move of the last finished iteration that is
+        # legal on the referee's board (a full re-search would only have the margin left).
+        left = time_limit - (time.perf_counter() - start)
+        legal = list(board.legal_moves)
+        move = None
+        if left >= time_limit / 2:
+            move = _choose_move(board.copy(), left)
+        else:
+            for m, _ in sorted(ROOT_SCORES.items(), key=itemgetter(1), reverse=True):
+                if m in legal:
+                    move = m
+                    break
+        if move not in legal:
+            move = legal[0]
+        LAST_INFO["fast_fallback"] = True   # set after the re-search (it clears LAST_INFO)
+        return move
     return _choose_move(board, time_limit)
 
 
@@ -2588,7 +2604,10 @@ def _choose_move(board, time_limit):
         return chess.Move.null()
 
     result = {"move": root_moves[0]}    # a legal answer exists from the first microsecond
+    sticky = LAST_INFO.get("fast_fallback")
     LAST_INFO.clear()
+    if sticky:                          # a FastBoard fallback stays recorded for the whole game
+        LAST_INFO["fast_fallback"] = True
     stack_size = len(board.move_stack)
     try:
         if len(root_moves) > 1:
