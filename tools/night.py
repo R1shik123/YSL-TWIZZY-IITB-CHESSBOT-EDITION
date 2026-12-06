@@ -177,7 +177,8 @@ class Night:
     def spsa_cmd(self, step, lane):
         py = self.cfg.get("python", "python3")
         statef = KIT / "runs" / f"spsa-{Path(step['params']).stem}.json"
-        cmd = [py, "tools/spsa.py", "--params", step["params"], "--farm", "--st", str(self.cfg.get("st", 0.25)),
+        st = step.get("st", self.cfg.get("st", 0.25))     # a step may set its own time (Round 2 SPSA at 0.5 s)
+        cmd = [py, "tools/spsa.py", "--params", step["params"], "--farm", "--st", str(st),
                "--iterations", str(step["iterations"]), "--farm-groups", str(step.get("groups", 8)),
                "--farm-shards", str(step.get("shards_per_group", 2)), "--farm-pairs", str(step.get("pairs", 16)),
                "--nps-ref", str(self.nps), "--ref", step.get("ref", self.cfg["ref"])]
@@ -192,7 +193,7 @@ class Night:
     def clop_cmd(self, step, lane):
         py = self.cfg.get("python", "python3")
         statef = KIT / step["state"]
-        cmd = [py, "tools/clop.py", "--params", step["params"], "--st", str(self.cfg.get("st", 0.25)),
+        cmd = [py, "tools/clop.py", "--params", step["params"], "--st", str(step.get("st", self.cfg.get("st", 0.25))),
                "--nps-ref", str(self.nps), "--save-pgn"]
         if statef.exists():
             return cmd + ["--resume", str(statef)], statef
