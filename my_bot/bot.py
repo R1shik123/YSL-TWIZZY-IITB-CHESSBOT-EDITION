@@ -117,6 +117,7 @@ USE_ASP = True
 USE_NMP = True
 USE_LMR = True
 USE_LMP = False
+USE_TT_KEEP = False  # an UPPER-bound store keeps the slot's old move for the same position (D1, night 2)
 USE_RFP = True
 USE_FUT = True
 USE_SEE = True
@@ -1841,13 +1842,21 @@ def negamax(board, depth, alpha, beta, ply, pv):
                 quiet = not m.promotion and not is_capture(m)
                 # Late move pruning: near the leaves, after enough quiet moves have failed to
                 # raise alpha, the remaining (worse-ordered) quiet moves are skipped.
-                if (USE_LMP and prune_ok and quiet and best > -MATE_BOUND and depth <= LMP_DEPTH
-                        and len(quiets) >= (LMP_BASE + depth * depth if improving
-                                            else (LMP_BASE + depth * depth) // 2)):
-                    continue
                 # Whether the move gives check is decided before it is played (check_info once per
                 # node), so a pruned move costs no push/pop.
                 checks = None
+                # A checking move is never pruned; the check test runs last, only for a move LMP would prune.
+                if (USE_LMP and prune_ok and quiet and best > -MATE_BOUND and depth <= LMP_DEPTH
+                        and len(quiets) >= (LMP_BASE + depth * depth if improving
+                                            else (LMP_BASE + depth * depth) // 2)):
+                    if STANDARD:
+                        if cinfo is None:
+                            cinfo = check_info(board)
+                        checks = gives_check(board, m, cinfo)
+                    else:
+                        checks = board.gives_check(m)
+                    if not checks:
+                        continue
                 # Futility pruning: a quiet move that doesn't give check can't lift a static
                 # eval this far below alpha within the remaining depth.
                 if (USE_FUT and prune_ok and quiet and depth <= FUT_DEPTH and best > -MATE_BOUND
@@ -1942,6 +1951,10 @@ def negamax(board, depth, alpha, beta, ply, pv):
     old = TT[slot]
     # Replace empty slots, the same position, entries from older searches, or shallower ones.
     if old is None or old[0] == key or old[5] != GEN or depth >= old[1]:
+        # USE_TT_KEEP: an upper bound's "best" move is only the least bad of moves that all failed
+        # low, so a stored move from an earlier search of the same position is kept instead.
+        if USE_TT_KEEP and flag == UPPER and old is not None and old[0] == key:
+            best_move = old[4]
         TT[slot] = (key, depth, flag, to_tt(best, ply), best_move, GEN,
                     static if clock_ok and not in_check else None)
     return best
