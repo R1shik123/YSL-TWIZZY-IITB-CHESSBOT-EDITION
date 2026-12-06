@@ -68,6 +68,22 @@ capability flags (moves, endings, state), all True only for an exact chess.Board
 stand-pat gets the compulsory-capture gate. Then the finals adaptation is a two-line change with
 a tested code path instead of new code written under time pressure.
 
+### Setting the gates on 13 Dec (p3-03, on p1/trim)
+After classifying the rule, A1 sets `RULE_GATES["NAME"] = bits` (1 moves as in chess, 2 endings as in
+chess, 4 no extra state; see docs/specs/p3-03-rule-gates.md). Lab rules as examples: lab-plain 7,
+lab-stalematewin 5, lab-doubleknight 6, lab-5check 3 (its new ending follows a check), lab-forcedcapture
+4. A class not in RULE_GATES gets RULE_BITS (0 or 2: A1 decides after Tuesday's pricing).
+
+### Tuesday night: pricing the gates (proposal, fixed game counts, estimates not SPRTs)
+- Farm, standard chess (fastchess, st 0.25, ts2, holdout starts, 1,000 games each): copies of main
+  where a chess.Board gets bits B instead of 7 (`sed 's/bits = 7 if STANDARD/bits = B if STANDARD/'`),
+  vs main, for B = 0, 2, 3, 5, 6. Prices the unknown-rule default (0 vs 2) and the cost of a STATE (3),
+  ENDINGS (5) and MOVES (6) rule.
+- Lab rules (A3's variant runner, match.py shards on Actions, max 4 runners, 200 games each at 0.25 s,
+  0 failures required): the rule's bits vs 0 for lab-stalematewin (5), lab-doubleknight (6),
+  lab-5check (3) and lab-plain (7, and 2); lab-forcedcapture 4 vs 5 (stand-pat gate on vs off).
+  Bot copies set the dict with `sed 's/^RULE_GATES = {}/RULE_GATES = {"NAME": BITS}/'`.
+
 ## Timeline (hours after T0)
 | When | Who | What |
 |---|---|---|
@@ -91,4 +107,4 @@ a tested code path instead of new code written under time pressure.
 
 ## Before 13 Dec (open items)
 fit_values.py (1c), variant runner on Actions (1d), full rehearsal with timings (1e), the presets spec
-for B2 (1b), and A1's decision on the capability-flag proposal.
+for B2 (1b), and the variant runner by Tue 12:00 IST for the pricing runs.

@@ -4,6 +4,18 @@ Newest entry first. Decisions are numbered D3-nnn and stay valid until a later e
 A3 has no builder: hands-on work happens in A3's sandbox; only tested tools and docs are pushed.
 A3 never edits my_bot/bot.py (search and eval changes go to A1/A2 as specs or numbers).
 
+## 6 Dec 2026 (Sun), night: p3-03 rule gates implemented
+
+- A1 approved the capability flags. A3 wrote them on p1/trim (b8def11), patch A3-rule-gates-on-p1-trim,
+  spec docs/specs/p3-03-rule-gates.md, +813 bytes. chess.Board unchanged: bench 140811, and identical to
+  the base with each of 12 switches flipped. A plain subclass with bits 7 searches node-for-node like
+  chess.Board. Compulsory capture: QS -111 with the stand-pat gate, +789 without. Probes PASS,
+  check_bot (lab kit) 0 FAIL.
+- Open for A1: RULE_BITS 0 (LMR off too: about 11x the nodes to depth 5) or 2 (LMR on, like the old
+  generic mode: about 4x). Tuesday-night pricing plan in docs/FINALS_PLAYBOOK.md.
+- Codex: A1 queued the fair re-test. If positive, port with the alpha-store fix (D3-005).
+- A3 owes the variant runner (1d) by Tue 12:00 IST for the lab-rule pricing runs.
+
 ## 6 Dec 2026 (Sun), evening: cost of the generic rules mode, gates per rule kind, Codex A/B
 
 - lab-plain rehearsal on main afa8f8b: a copy with `STANDARD = False` (verified identical to main on a
