@@ -102,7 +102,7 @@ LMP_BASE = 3
 FUT_DEPTH = 3
 FUT_MARGIN = 120
 DELTA_MARGIN = 200   # quiescence: skip a capture that can't lift the score to alpha even with this bonus
-ASP_WINDOW = 40
+ASP_WINDOW = 81
 IIR_DEPTH = 4
 # p1-11: margins calibrated on our own search (A1, ProbCut method: spread of deep minus static eval
 # over 174 positions from our games, recalibrated on the A4-A8 evaluation). Per depth, because
@@ -113,7 +113,7 @@ RAZOR_M1, RAZOR_M2 = 220, 300
 
 # Phase 2 feature flags: each bundle sets its flag to True when its SPRT accepts it (A/B via UCI).
 USE_PVS = False
-USE_ASP = False
+USE_ASP = True
 USE_NMP = True
 USE_LMR = True
 USE_LMP = False
