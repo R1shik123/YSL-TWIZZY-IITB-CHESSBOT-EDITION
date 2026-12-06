@@ -118,6 +118,15 @@ USE_NMP = True
 USE_LMR = True
 USE_LMP = False
 USE_TT_KEEP = False  # an UPPER-bound store keeps the slot's old move for the same position (D1, night 2)
+USE_CAPT_HIST = False  # p3-02: capture history orders captures inside the SEE groups
+CH_DIV = 16            # ... its weight: table entry / CH_DIV is added to the MVV-LVA score
+USE_CORR = False       # p3-01: pawn correction history, a learned bias per pawn structure added to `static`
+CORR_BITS = 14         # ... table size per side to move (fixed)
+CORR_GRAIN = 256       # ... entries are in 1/CORR_GRAIN cp (fixed)
+CORR_DIFF_CAP = 400    # ... one node's (search - eval) counts at most this much (fixed)
+CORR_WMAX = 128        # ... largest learning weight, out of 256
+CORR_LIMIT = 64        # ... largest stored correction, cp
+CORR_PCT = 100         # ... share of the stored correction applied to `static`, percent
 USE_RFP = True
 USE_FUT = True
 USE_SEE = True
@@ -1338,6 +1347,9 @@ HARD = 0.0                   # hard deadline of the running search (perf_counter
 _CAP = 1 << 62               # node cap of the running search (NODE_LIMIT or "never")
 KILLERS = [[0, 0] for _ in range(MAX_PLY)]                       # two quiet cutoff moves per ply
 HISTORY = [[[0] * 64 for _ in range(64)] for _ in (0, 1)]        # [turn][from][to] quiet-move scores
+CAPT_HIST = [0] * (2 * 6 * 64 * 6)  # [turn][attacker][to][victim], flat, +/-16384 like HISTORY (USE_CAPT_HIST)
+CORR = [[0] * (1 << CORR_BITS) for _ in (0, 1)]  # [turn][pawn key] mean (search - eval) x CORR_GRAIN (USE_CORR)
+CORR_MASK = (1 << CORR_BITS) - 1
 COUNTER = [[0] * 64 for _ in range(64)]   # [prev from][prev to] -> the quiet move (enc) that refuted it
 REP = set()                  # keys of earlier game positions that can still repeat
 PATH = []                    # keys of the positions on the current search path (root first)
@@ -1447,6 +1459,25 @@ def _hist_add(table, m, bonus):
     row = table[m.from_square]
     h = row[m.to_square]
     row[m.to_square] = h + bonus - h * abs(bonus) // 16384
+
+
+def _chi(board, m):
+    """Capture-history index of capture m: side to move, attacking piece, target square, victim."""
+    attacker = m.drop or board.piece_type_at(m.from_square)
+    victim = board.piece_type_at(m.to_square) or chess.PAWN          # empty target: en passant
+    return ((board.turn * 6 + attacker - 1) * 64 + m.to_square) * 6 + victim - 1
+
+
+def _ch_add(i, bonus):
+    """Capture-history update, same gravity as _hist_add."""
+    h = CAPT_HIST[i]
+    CAPT_HIST[i] = h + bonus - h * abs(bonus) // 16384
+
+
+def _ch_term(i):
+    """Capture-history ordering bonus: entry / CH_DIV, rounded toward zero."""
+    h = CAPT_HIST[i]
+    return h // CH_DIV if h >= 0 else -(-h // CH_DIV)
 
 
 def see(board, m):
@@ -1565,6 +1596,8 @@ def order_moves(board, moves, ply):
             victim = piece_type_at(m.to_square) or chess.PAWN       # empty target: en passant
             attacker = m.drop or piece_type_at(m.from_square)
             s = 10 * SEE_VAL[victim] - SEE_VAL[attacker]
+            if USE_CAPT_HIST:          # reorders captures only inside the SEE groups below
+                s += _ch_term(((board.turn * 6 + attacker - 1) * 64 + m.to_square) * 6 + victim - 1)
             # Captures that lose material (by SEE) go after all quiet moves.
             if (USE_SEE and STANDARD and SEE_VAL[attacker] > SEE_VAL[victim]
                     and see(board, m) < 0):
@@ -1657,6 +1690,8 @@ def qsearch(board, alpha, beta, ply, qply=0):
         victim = SEE_VAL[piece_type_at(m.to_square) or chess.PAWN] if capture else 0
         attacker = SEE_VAL[piece_type_at(m.from_square)]
         s = 10 * victim - attacker + (9000 if m.promotion else 0)
+        if USE_CAPT_HIST and capture:  # read only: qsearch never updates the table
+            s += _ch_term(_chi(board, m))
         scored.append((s, victim, attacker, capture, m))
     scored.sort(key=itemgetter(0), reverse=True)
 
@@ -1781,6 +1816,17 @@ def negamax(board, depth, alpha, beta, ply, pv):
             assert static == evaluate(board), (board.fen(), static, evaluate(board))
     else:
         static = evaluate(board)
+    raw = static                       # the TT caches the raw eval, never the corrected one
+    # Pawn correction history (USE_CORR): add the learned mean error of evaluate() for this pawn
+    # structure. Standard rules only, not in check, and only while the 50-move fade is off.
+    corr_on = USE_CORR and STANDARD and clock_ok and not in_check
+    if corr_on:
+        cidx = hash((board.pawns & board.occupied_co[chess.WHITE],
+                     board.pawns & board.occupied_co[chess.BLACK])) & CORR_MASK   # PAWN_HASH's key
+        c = CORR[board.turn][cidx] * CORR_PCT
+        c = c // 100 if c >= 0 else -(-c // 100)
+        c = c // CORR_GRAIN if c >= 0 else -(-c // CORR_GRAIN)
+        static = max(-MATE_BOUND + 1, min(MATE_BOUND - 1, raw + c))
     STATIC[ply] = static
     # "Improving": our static eval is better than two plies ago, so prune and reduce less.
     improving = not in_check and ply >= 2 and static > STATIC[ply - 2]
@@ -1823,6 +1869,8 @@ def negamax(board, depth, alpha, beta, ply, pv):
     best_move = 0
     searched = 0
     quiets = []
+    captures = []                      # capture-history indexes of captures searched before a cutoff
+    best_tactical = False
     killers = KILLERS[ply]
     is_capture = board.is_capture
     PATH.append(key)
@@ -1908,6 +1956,7 @@ def negamax(board, depth, alpha, beta, ply, pv):
                 if s > best:
                     best = s
                     best_move = enc(m)
+                    best_tactical = not quiet
                     if s > alpha:
                         alpha = s
                         if alpha >= beta:
@@ -1931,10 +1980,19 @@ def negamax(board, depth, alpha, beta, ply, pv):
                                     prev = board.move_stack[-1]
                                     if prev:
                                         COUNTER[prev.from_square][prev.to_square] = best_move
+                                for c in captures:         # tried first, failed: USE_CAPT_HIST
+                                    _ch_add(c, -bonus)
+                            elif USE_CAPT_HIST and is_capture(m):
+                                bonus = depth * depth
+                                _ch_add(_chi(board, m), bonus)
+                                for c in captures:
+                                    _ch_add(c, -bonus)
                             cut = True
                             break
                 if quiet:
                     quiets.append(m)
+                elif USE_CAPT_HIST and is_capture(m):
+                    captures.append(_chi(board, m))
             if cut or generated:
                 break
             generated = True
@@ -1948,6 +2006,20 @@ def negamax(board, depth, alpha, beta, ply, pv):
         PATH.pop()
 
     flag = LOWER if best >= beta else EXACT if best > a0 else UPPER
+    # Correction history update: only from nodes that finished their move loop (a clock abort
+    # raises past this), with a quiet best move, a non-mate score and a bound that says something.
+    if (corr_on and abs(best) < MATE_BOUND
+            and not (flag != UPPER and best_tactical)
+            and not (flag == LOWER and best <= static)
+            and not (flag == UPPER and best >= static)):
+        diff = max(-CORR_DIFF_CAP, min(CORR_DIFF_CAP, best - raw))
+        w = min((depth + 1) * (depth + 1), CORR_WMAX)     # out of 256
+        row = CORR[board.turn]
+        e = row[cidx]
+        step = (diff * CORR_GRAIN - e) * w
+        e += step // 256 if step >= 0 else -(-step // 256)
+        lim = CORR_LIMIT * CORR_GRAIN
+        row[cidx] = max(-lim, min(lim, e))
     old = TT[slot]
     # Replace empty slots, the same position, entries from older searches, or shallower ones.
     if old is None or old[0] == key or old[5] != GEN or depth >= old[1]:
@@ -1956,7 +2028,7 @@ def negamax(board, depth, alpha, beta, ply, pv):
         if USE_TT_KEEP and flag == UPPER and old is not None and old[0] == key:
             best_move = old[4]
         TT[slot] = (key, depth, flag, to_tt(best, ply), best_move, GEN,
-                    static if clock_ok and not in_check else None)
+                    raw if clock_ok and not in_check else None)
     return best
 
 
@@ -2067,6 +2139,7 @@ def search(board, root_moves, result, hard_deadline, soft_deadline):
     for side in HISTORY:               # age the history: older evidence counts half
         for row in side:
             row[:] = [h // 2 if h >= 0 else -(-h // 2) for h in row]
+    CAPT_HIST[:] = [h // 2 if h >= 0 else -(-h // 2) for h in CAPT_HIST]
     _build_rep(board)
     try:
         _iterate(board, root_moves, result, MAX_PLY - 1)
